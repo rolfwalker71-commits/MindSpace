@@ -18,6 +18,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 private val BULLET = Regex("^\\s*[•\\-*]\\s+")
 private val LABEL = Regex("^([^:*]{1,28}):\\s+(.*)$")
@@ -43,7 +44,7 @@ fun SummaryText(text: String, modifier: Modifier = Modifier) {
                 }
                 line.startsWith("**") && line.endsWith("**") && line.length > 4 && !line.drop(2).dropLast(2).contains("**") -> {
                     Text(
-                        line.drop(2).dropLast(2), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                        line.drop(2).dropLast(2), style = MaterialTheme.typography.titleMedium, fontSize = 19.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = if (i == 0) 0.dp else 8.dp),
                     )
                 }
