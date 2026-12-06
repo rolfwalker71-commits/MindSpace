@@ -39,4 +39,13 @@ object Settings {
         p(ctx).getLong("cal_write", -1L).takeIf { it >= 0 }
 
     fun setWriteCalendarId(ctx: Context, id: Long) = p(ctx).edit().putLong("cal_write", id).apply()
+
+    fun screenshotWatch(ctx: Context): Boolean = p(ctx).getBoolean("shot_watch", false)
+
+    fun setScreenshotWatch(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("shot_watch", on).apply()
+
+    /** Newest MediaStore DATE_ADDED (seconds) already handled by the screenshot observer. */
+    fun lastShot(ctx: Context): Long = p(ctx).getLong("shot_last", 0L)
+
+    fun setLastShot(ctx: Context, secs: Long) = p(ctx).edit().putLong("shot_last", secs).apply()
 }

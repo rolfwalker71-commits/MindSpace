@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Checkbox
 import ch.rolfwalker.mindspace.core.CalendarAccess
+import ch.rolfwalker.mindspace.system.ScreenshotWatch
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,8 +73,40 @@ fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit) {
                     Settings.setProvider(ctx, id)
                 }
             }
+            CaptureSection()
             CalendarSection(onDuplicates)
         }
+    }
+}
+
+@Composable
+private fun CaptureSection() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Settings.screenshotWatch(ctx) && ScreenshotWatch.hasImagePermission(ctx)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (ScreenshotWatch.hasImagePermission(ctx)) {
+            ScreenshotWatch.enable(ctx)
+            on = true
+        } else {
+            Settings.setScreenshotWatch(ctx, false)
+            on = false
+        }
+    }
+    Text("Erfassen", fontWeight = FontWeight.Medium)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Screenshots beobachten")
+            Text(
+                "Bei einem neuen Screenshot fragt eine Benachrichtigung, ob er abgelegt werden soll. " +
+                    "Ohne Tippen auf \"Ablegen\" wird nichts gespeichert.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = { want ->
+            if (want) launcher.launch(ScreenshotWatch.permissions())
+            else { ScreenshotWatch.disable(ctx); on = false }
+        })
     }
 }
 
