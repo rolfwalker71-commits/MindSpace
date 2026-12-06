@@ -1,7 +1,9 @@
 package ch.rolfwalker.mindspace.ui
 
 import android.content.Intent
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Star
@@ -67,8 +69,11 @@ import androidx.compose.ui.unit.sp
 import ch.rolfwalker.mindspace.analysis.Analysis
 import ch.rolfwalker.mindspace.core.EventSuggestion
 import ch.rolfwalker.mindspace.core.STATUS_FAILED
+import ch.rolfwalker.mindspace.core.EntryDelete
 import ch.rolfwalker.mindspace.core.Store
 import ch.rolfwalker.mindspace.core.UNCERTAIN_THRESHOLD
+
+private val HERO_HEIGHT = 200.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +88,19 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
         (listOfNotNull(entry.imageFile) + entry.pages).mapNotNull { name ->
             Store.imageFile(name).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
         }
+    }
+
+    var viewer by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (viewer) ImageViewer(bitmaps, onClose = { viewer = false })
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Eintrag löschen?") },
+            text = { Text("«${entry.title.ifBlank { "Eintrag" }}» wird samt Bild und Erinnerungen endgültig gelöscht. Termine im Kalender bleiben bestehen.") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; EntryDelete.delete(ctx, entry.id); onBack() }) { Text("Löschen") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
+        )
     }
 
     Scaffold(
@@ -108,14 +126,26 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            bitmaps.forEachIndexed { i, bitmap ->
-                if (bitmaps.size > 1) Section("Seite ${i + 1} von ${bitmaps.size}")
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
-                    contentScale = ContentScale.FillWidth,
-                )
+            if (bitmaps.isNotEmpty()) {
+                // Hero: always the same-sized top crop; the whole image (all pages) opens full screen on tap.
+                Box(
+                    Modifier.fillMaxWidth().height(HERO_HEIGHT).clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { viewer = true },
+                ) {
+                    Image(
+                        bitmap = bitmaps.first(), contentDescription = "Bild, zum Vergrössern antippen",
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+                    )
+                    Row(
+                        Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Default.Fullscreen, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Text(if (bitmaps.size > 1) "Vollbild · ${bitmaps.size} Seiten" else "Vollbild", color = Color.White, fontSize = 12.sp)
+                    }
+                }
             }
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(color)) {
             Column(Modifier.fillMaxWidth().padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 48.dp)) {
@@ -211,7 +241,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { Analysis.enqueue(ctx, entry.id) }) { Text("Erneut analysieren") }
-                OutlinedButton(onClick = { Store.remove(entry.id); onBack() }) { Text("Löschen") }
+                OutlinedButton(onClick = { confirmDelete = true }) { Text("Löschen") }
             }
         }
     }

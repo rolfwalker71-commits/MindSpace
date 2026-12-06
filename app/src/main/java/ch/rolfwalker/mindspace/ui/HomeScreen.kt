@@ -24,6 +24,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
+import ch.rolfwalker.mindspace.core.EntryDelete
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentPaste
@@ -124,9 +136,10 @@ fun HomeScreen(
             set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
+    val hidden = remember { mutableStateListOf<String>() }
     val q = query.trim().lowercase()
     val filters = listOf("Alle", "Heute", "Mit Termin", "Unsicher") + all.map { it.category }.distinct().sorted()
-    val shown = all.filter { e ->
+    val shown = all.filter { e -> e.id !in hidden }.filter { e ->
         val matchesQuery = q.isEmpty() || e.title.lowercase().contains(q) || e.summary.lowercase().contains(q) ||
             e.text.lowercase().contains(q) || e.tags.any { it.lowercase().contains(q) }
         val matchesFilter = when (filter) {
@@ -149,6 +162,17 @@ fun HomeScreen(
     var showVoice by remember { mutableStateOf(false) }
     var showClip by remember { mutableStateOf(false) }
     var moveId by remember { mutableStateOf<String?>(null) }
+    // Swiped-away entries stay hidden until the undo snackbar is gone; only then they are deleted for good.
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    fun swipeDelete(e: Entry) {
+        hidden += e.id
+        scope.launch {
+            val r = snackbar.showSnackbar("«${e.title.ifBlank { "Eintrag" }}» gelöscht", actionLabel = "Rückgängig", duration = SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed) hidden -= e.id
+            else { EntryDelete.delete(ctx, e.id); hidden -= e.id }
+        }
+    }
     var camFile by remember { mutableStateOf<File?>(null) }
     var camUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -208,6 +232,7 @@ fun HomeScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {
@@ -280,7 +305,25 @@ fun HomeScreen(
             if (shown.isEmpty()) {
                 item { EmptyState(firstUse = all.isEmpty()) }
             }
-            items(shown, key = { it.id }) { e -> EntryRow(e, selected = e.id == selectedId, onClick = { onOpen(e.id) }, onLongClick = { moveId = e.id }) }
+            items(shown, key = { it.id }) { e ->
+                // Swipe either way to delete (with undo); a long press still files the entry into a collection.
+                val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+                    if (v != SwipeToDismissBoxValue.Settled) { swipeDelete(e); true } else false
+                })
+                SwipeToDismissBox(
+                    state = dismiss,
+                    modifier = Modifier.animateItem(),
+                    backgroundContent = {
+                        Box(
+                            Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer)
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = if (dismiss.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd,
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "Löschen", tint = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    },
+                ) { EntryRow(e, selected = e.id == selectedId, onClick = { onOpen(e.id) }, onLongClick = { moveId = e.id }) }
+            }
         }
     }
 
