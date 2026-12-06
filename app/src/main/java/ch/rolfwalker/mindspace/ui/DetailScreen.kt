@@ -117,19 +117,9 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
                     contentScale = ContentScale.FillWidth,
                 )
             }
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(color).padding(14.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(entry.category, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
-                    if (entry.status == ch.rolfwalker.mindspace.core.STATUS_DONE) {
-                        androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 6.dp))
-                        Icon(
-                            Icons.Default.AutoAwesome, contentDescription = "Von der KI analysiert",
-                            modifier = Modifier.padding(0.dp).then(Modifier.size(13.dp)), tint = Color.White.copy(alpha = 0.9f),
-                        )
-                    }
-                }
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(color)) {
+            Column(Modifier.fillMaxWidth().padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 48.dp)) {
+                Text(entry.category, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
                 Text(
                     entry.title.ifBlank { "Ohne Titel" },
                     color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium,
@@ -137,6 +127,13 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
                 if (entry.tags.isNotEmpty()) {
                     Text(entry.tags.joinToString("  ") { "#$it" }, color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
                 }
+            }
+            if (entry.status == ch.rolfwalker.mindspace.core.STATUS_DONE) {
+                Icon(
+                    Icons.Default.AutoAwesome, contentDescription = "Von der KI analysiert",
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(26.dp), tint = Color.White,
+                )
+            }
             }
             if (entry.status == STATUS_FAILED) {
                 Text(entry.error ?: "Analyse fehlgeschlagen", color = MaterialTheme.colorScheme.error)

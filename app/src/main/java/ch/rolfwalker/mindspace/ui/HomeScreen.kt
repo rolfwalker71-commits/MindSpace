@@ -385,21 +385,11 @@ private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit, onLongCli
         Column(Modifier.weight(1f)) {
             val title = e.title.ifBlank { e.text.lineSequence().firstOrNull().orEmpty().ifBlank { if (e.audioFile != null) "Sprachnotiz" else "Screenshot" } }
             Text((if (e.important) "★ " else "") + title, fontWeight = FontWeight.Medium, maxLines = 2)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${e.category} · ${dateFmt.format(Date(e.createdAt))}",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // Analysed by the AI: the three sparkles
-                if (e.status == STATUS_DONE) {
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        Icons.Default.AutoAwesome, contentDescription = "Von der KI analysiert",
-                        modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
+            Text(
+                "${e.category} · ${dateFmt.format(Date(e.createdAt))}",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             when (e.status) {
                 STATUS_PENDING -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
@@ -408,6 +398,13 @@ private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit, onLongCli
                 }
                 STATUS_FAILED -> Text("Analyse fehlgeschlagen", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
             }
+        }
+        // Analysed by the AI: the three sparkles, top right of the card
+        if (e.status == STATUS_DONE) {
+            Icon(
+                Icons.Default.AutoAwesome, contentDescription = "Von der KI analysiert",
+                modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
