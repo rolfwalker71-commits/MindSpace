@@ -50,7 +50,7 @@ Single-Activity-App. Datenfluss: **Erfassen → `Store` → `Analysis`/`Analysis
 
 ## Stand (2026-12-06)
 
-Etappen 1 bis 5 aus `PROMPT.md` sind als Code geschrieben (Etappe 4: alle drei Anbieter waren schon in Etappe 3 drin; Etappe 5: Kalender-Abgleich mit Status, Vorschau und Kalenderauswahl). `./gradlew assembleDebug` läuft seit 06.12.2026 fehlerfrei durch (nur eine Deprecation-Warnung für `PasswordVisualTransformation` in `SettingsScreen.kt`), auf Gerät oder Emulator aber noch NICHT getestet. Der Projektordner ist noch kein Git-Repository. GitHub-Repo: https://github.com/rolfwalker71-commits/MindSpace (leer, aktuell privat; für den Update-Mechanismus über Releases muss es öffentlich lesbar sein).
+Etappen 1 bis 5 aus `PROMPT.md` sind als Code geschrieben (Etappe 4: alle drei Anbieter waren schon in Etappe 3 drin; Etappe 5: Kalender-Abgleich mit Status, Vorschau und Kalenderauswahl). `./gradlew assembleDebug` läuft seit 06.12.2026 fehlerfrei durch (nur eine Deprecation-Warnung für `PasswordVisualTransformation` in `SettingsScreen.kt`), auf Gerät oder Emulator aber noch NICHT getestet. Git-Repo (Branch `main`): https://github.com/rolfwalker71-commits/MindSpace (aktuell privat; für den Update-Mechanismus über Releases muss es öffentlich lesbar sein).
 
 - Paket `ch.rolfwalker.mindspace`, Pakete `core/`, `analysis/`, `ui/`, dazu `ShareActivity` und `MainActivity`. Im Manifest nur `INTERNET` und `POST_NOTIFICATIONS`; Kalender-, Mikrofon- und weitere Rechte erst mit der jeweiligen Etappe und erst bei der ersten Nutzung anfragen.
 - Vor dem ersten Test prüfen, ob die Standard-Modellnamen (`gemini-flash-latest`, `gpt-5.4-mini`, `claude-sonnet-5-5`) bei den Anbietern existieren.
