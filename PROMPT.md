@@ -1,0 +1,151 @@
+# Auftrag: Android-App "Mind Space" (Eigengebrauch)
+
+Baue eine native Android-App als Nachbau von Oppos "Mind Space". Die App sammelt Screenshots, Notizen, Texte und Links, analysiert sie per KI, legt sie sauber strukturiert ab und ist mit dem Kalender verknüpft. Nur für den Eigengebrauch: kein Play Store, Installation per APK (Sideload).
+
+## Technik
+
+- Kotlin, Jetpack Compose (Material 3), Single-Activity
+- Room mit FTS4/FTS5 für die Volltextsuche
+- Coroutines/Flow, Hilt oder manuelle DI (was schlanker ist)
+- WorkManager für Analyse im Hintergrund (mit Retry)
+- minSdk 29, targetSdk aktuell
+- Deutsche Oberfläche, Zeitzone Europe/Zurich, Datumsformat dd.MM.yyyy, 24h
+
+## Funktionen
+
+### 1. Erfassen
+
+- **Teilen-Ziel:** Die App erscheint im Android-Teilen-Menü für Bilder, Text und URLs.
+- **Screenshot-Beobachtung (optional, in den Einstellungen ein/aus):** Ein ContentObserver auf MediaStore erkennt neue Screenshots. Die App zeigt eine Benachrichtigung "In Mind Space ablegen?" mit den Aktionen Ablegen und Ignorieren. Nichts wird ohne Rückfrage abgelegt.
+- **Manuelle Notiz:** Schnelles Textfeld und Bild aus der Galerie.
+- Bilder werden in den App-eigenen Speicher kopiert (komprimiert, Originale bleiben unberührt).
+
+### 2. Analyse (austauschbarer Anbieter)
+
+- Schnittstelle `AnalysisProvider` mit drei Implementierungen: **OpenAI**, **Gemini**, **Claude**.
+- Auswahl des Anbieters und des Modells in den Einstellungen. Voreinstellung ist Gemini (Free Tier).
+- Eingabe: Bild (falls vorhanden) und Text. Ausgabe: striktes JSON gemäss festem Schema:
+  - `titel`, `zusammenfassung` (max. 3 Sätze), `kategorie` (feste Liste, z. B. Termin, Aufgabe, Idee, Rezept, Einkauf, Kontakt, Wissen, Beleg, Sonstiges), `tags[]`
+  - `termine[]` mit `titel`, `start` (ISO 8601), `ende`, `ort`, `ganztaegig`, `confidence` (0 bis 1)
+  - `aufgaben[]`, `kontakte[]` (Name, Telefon, E-Mail), `adressen[]`, `links[]`
+- JSON validieren. Bei fehlerhafter Antwort einmal erneut versuchen, dann Status "Analyse fehlgeschlagen" mit Button "Erneut analysieren".
+- Relative Angaben wie "nächsten Freitag" werden gegen das Erfassungsdatum aufgelöst. Das aktuelle Datum und die Zeitzone gehören in den Prompt.
+- Bilder werden nur zur Analyse an den gewählten Anbieter gesendet. Das steht als Hinweis in den Einstellungen. Keine Telemetrie, keine Analytics.
+
+### 3. Ablage und Anzeige
+
+- Liste mit Karten (Vorschaubild, Titel, Kategorie, Tags, Datum).
+- Filter nach Kategorie, Tag und Zeitraum. Volltextsuche über Titel, Zusammenfassung, Originaltext und erkannten Bildtext.
+- Detailansicht mit Originalbild, Analyseergebnis und Bearbeitung aller Felder, Re-Analyse und Löschen.
+
+#### Oberfläche im Detail
+
+- **Startseite:** Oben eine Suchleiste, darunter horizontale Filter-Chips (Kategorien, "Heute", "Diese Woche", "Mit Termin", "Unsicher"). Darunter eine Liste von Karten, neueste zuerst. Unten rechts ein Button "+" für Notiz, Bild oder Link.
+- **Karte:** Vorschaubild links, rechts Titel (max. 2 Zeilen), Kategorie als farbiges Label, bis zu 3 Tags und das Erfassungsdatum. Karten mit erkannten Terminen zeigen ein Kalender-Symbol mit dem Status (siehe unten). Karten mit laufender oder fehlgeschlagener Analyse zeigen einen Fortschrittsindikator bzw. eine Warnung mit "Erneut analysieren".
+- **Detailansicht**, von oben nach unten:
+  1. Originalbild (antippen für Vollbild mit Zoom)
+  2. Titel, Kategorie und Tags (editierbar)
+  3. Zusammenfassung
+  4. Erkannte Teile als einzelne Blöcke: **Termine**, **Aufgaben**, **Kontakte** (mit Aktionen Anrufen, Mail, Kontakt speichern), **Adressen** (mit Karte öffnen), **Links** (öffnen)
+  5. Originaltext bzw. erkannter Bildtext, eingeklappt
+  6. Aktionen: Re-Analyse, Teilen, Löschen
+- **Dubletten-Bildschirm:** Liste von Gruppen. Jede Gruppe ist eine Karte mit den gleichartigen Terminen nebeneinander (Titel, Zeit, Ort, Kalender) und einer Auswahl, welcher bleibt. Unten pro Gruppe die Buttons "Löschen" und "Überspringen". Oben eine Zusammenfassung ("12 Gruppen gefunden").
+- Design: Material 3 mit Dynamic Color, Hell- und Dunkelmodus, grosse Touch-Flächen. Leere Zustände mit kurzem Hinweis, was man tun kann.
+
+#### Unsichere Ergebnisse markieren
+
+- Jeder erkannte Termin hat einen Confidence-Wert von 0 bis 1. Einstellbarer Schwellwert, Voreinstellung **0.7**.
+- Termine unter dem Schwellwert, oder solche mit relativer Datumsangabe ("nächsten Freitag", "morgen"), werden als **"Unsicher"** markiert: gelbes Label, Hinweis "Bitte Datum prüfen", und der Button "Zum Kalender hinzufügen" öffnet immer zuerst die bearbeitbare Vorschau. Nie direkt anlegen.
+- Bei relativen Angaben zeigt die App das aufgelöste Datum zusammen mit dem Erfassungsdatum an ("Freitag, 12.12.2025, berechnet aus Erfassung am 06.12.2025"), damit man den Fehler sofort sieht.
+- Der Filter-Chip "Unsicher" listet alle Einträge, die geprüft werden sollten.
+- Fehlende Pflichtangaben (z. B. keine Uhrzeit) werden als leere, hervorgehobene Felder gezeigt und nicht von der KI erfunden. Die KI soll in diesem Fall `null` liefern.
+
+#### Statusanzeige bei Terminen
+
+| Status | Anzeige | Verhalten |
+|---|---|---|
+| Schon vorhanden | grünes Häkchen, "Schon im Kalender" | Link zum bestehenden Termin, kein Anlegen |
+| Möglicher Konflikt | orange Warnung, "Überschneidet sich mit …" | Überlappende Termine anzeigen, Anlegen nur nach Rückfrage |
+| Frei | blaues Plus | Button "Zum Kalender hinzufügen" |
+| Unsicher | gelbes Label | Vorschau zur Prüfung, siehe oben |
+
+Der Status "Schon vorhanden" beruht auf Ähnlichkeit von Zeit und Titel. Die App zeigt deshalb immer den gefundenen Termin an, damit man selbst prüfen kann, ob er wirklich gemeint ist.
+
+### 4. Kalender-Integration
+
+- Der Kalender wird per CalDAV auf dem Gerät synchronisiert (z. B. über DAVx5). **Implementiere deshalb kein eigenes CalDAV**, sondern nutze `CalendarContract` mit den Berechtigungen `READ_CALENDAR` und `WRITE_CALENDAR`. Die Berechtigungen werden erst bei der ersten Nutzung angefragt.
+- In den Einstellungen wählt man, welche Kalender gelesen werden und in welchen neue Termine geschrieben werden.
+- **Termin-Abgleich:** Wenn die Analyse einen Termin erkennt, sucht die App im gewählten Kalender nach Einträgen im Zeitfenster (±2 Stunden) mit ähnlichem Titel (Fuzzy-Match). Es gibt drei Ergebnisse:
+  - **Schon vorhanden:** Hinweis mit Link zum bestehenden Termin, kein Vorschlag zum Anlegen.
+  - **Möglicher Konflikt:** Anzeige der überlappenden Termine und Frage, ob trotzdem angelegt werden soll.
+  - **Frei:** Button "Zum Kalender hinzufügen" mit Vorschau und Bearbeitung vor dem Speichern.
+- **Dubletten-Bereinigung:** Ein Scan über einen wählbaren Zeitraum (Standard: die nächsten 6 Monate) findet Gruppen von Terminen mit gleichem Start und ähnlichem Titel. Die Ergebnisse erscheinen als Liste von Gruppen.
+  - Pro Gruppe wählt man, welcher Eintrag bleibt.
+  - **Gelöscht wird nie automatisch**, nur nach ausdrücklicher Bestätigung pro Gruppe.
+  - Vor dem Löschen wird der Termin (Titel, Zeit, Ort, Beschreibung, Kalender) in einem lokalen Protokoll gespeichert und lässt sich daraus wiederherstellen.
+  - Hinweis in der App: Löschungen werden per Synchronisation auch auf dem CalDAV-Server ausgeführt.
+- Wiederkehrende Termine werden nicht angefasst (nur einzelne Termine vergleichen), um versehentliche Serienlöschungen zu vermeiden.
+
+### 5. Erweiterte Funktionen
+
+#### 5.1 Erinnern und Wiederfinden
+
+- **Erinnerungen:** Erkennt die KI eine Frist oder einen Zeitpunkt ("bis Freitag zahlen", "Paket morgen abholen"), schlägt die App eine Erinnerung vor. Sie wird als lokale Benachrichtigung über den AlarmManager bzw. WorkManager ausgelöst, ohne Kalendertermin. Die Benachrichtigung hat die Aktionen Erledigt und Verschieben (+1 Std., Morgen, Datum wählen). Auch hier gilt: unsichere Fristen werden vorher zur Prüfung angezeigt. Berechtigung `POST_NOTIFICATIONS` und, falls nötig, `SCHEDULE_EXACT_ALARM` erst bei der ersten Nutzung anfragen.
+- **Tägliche Zusammenfassung:** Zu einer einstellbaren Uhrzeit (Voreinstellung 07:30) erscheint eine Benachrichtigung bzw. ein Bildschirm "Heute" mit offenen Aufgaben, fälligen Erinnerungen, neuen Einträgen seit gestern und den Terminen des Tages aus dem gewählten Kalender. Die Zusammenfassung wird lokal aus den Daten gebaut. Ein KI-Aufruf ist optional (Schalter in den Einstellungen).
+- **Fragen an den eigenen Bestand:** Ein Chat-Bildschirm, in dem man Fragen in natürlicher Sprache stellt ("Wo habe ich die WLAN-Daten vom Ferienhaus gespeichert?"). Ablauf: Die App sucht per FTS passende Einträge, übergibt die besten Treffer (Titel, Zusammenfassung, Text) an den KI-Anbieter und zeigt die Antwort **mit Quellenangaben**, also antippbaren Karten der verwendeten Einträge. Die KI darf nur aus den übergebenen Einträgen antworten. Findet sie nichts, sagt sie das, statt zu raten. Bilder werden dabei nicht erneut gesendet, nur Text.
+- **Ähnliche Einträge:** In der Detailansicht ein Abschnitt "Ähnlich" mit verwandten Einträgen (über Tags, Kategorie und Textähnlichkeit, optional über Embeddings). Beim Speichern warnt die App: "Sieht aus wie ein bereits gespeicherter Eintrag" mit Optionen Trotzdem speichern, Zusammenführen oder Verwerfen.
+
+#### 5.2 Automatisch sortieren
+
+- **Belege und Rechnungen:** Neue Kategorie "Beleg" mit zusätzlichen Feldern: Händler, Datum, Betrag, Währung (Voreinstellung CHF), MwSt., Zahlungsfrist, Rechnungsnummer, IBAN bzw. Referenz (nur als Text zur Anzeige, nichts wird automatisch bezahlt). Fehlende Angaben bleiben leer. Ein Bildschirm "Belege" listet sie mit Summe pro Monat und bietet einen CSV-Export (Spalten im Kopf definiert, UTF-8, Semikolon als Trenner). Eine Zahlungsfrist erzeugt automatisch einen Erinnerungsvorschlag.
+- **Regeln:** Einfache Wenn-Dann-Regeln, die man in den Einstellungen erstellt: Bedingung (Kategorie, Tag, Stichwort im Text, Quell-App) und Aktion (Sammlung zuweisen, Tag hinzufügen, Erinnerung vorschlagen, als wichtig markieren). Regeln laufen nach jeder Analyse und lassen sich einzeln ein- und ausschalten. Es gibt eine Vorschau, wie viele bestehende Einträge eine neue Regel treffen würde.
+- **Sammlungen:** Einträge lassen sich zu Sammlungen (Projekten) bündeln, z. B. "Reise" oder "Hauskauf". Ein Eintrag kann in mehreren Sammlungen sein. Jede Sammlung hat eine eigene Ansicht mit Suche, Fortschritt der Aufgaben und einem Export als ZIP bzw. PDF-Zusammenfassung.
+
+#### 5.3 Schneller erfassen
+
+- **Widget und Schnellkachel:** Ein Homescreen-Widget (Glance) mit den Buttons Notiz, Foto und Sprachmemo sowie Anzahl offener Aufgaben. Dazu eine Quick-Settings-Kachel "Neue Notiz".
+- **Sprachnotizen:** Aufnahme per `MediaRecorder`, Transkription über den gewählten Anbieter (alternativ Android SpeechRecognizer on-device) und anschliessend Strukturierung wie bei jedem anderen Eintrag. Die Audiodatei kann nach der Transkription automatisch gelöscht werden (Einstellung). Berechtigung `RECORD_AUDIO` erst bei der ersten Nutzung anfragen.
+- **Zwischenablage:** Eine Aktion "Aus Zwischenablage ablegen" im "+"-Menü und im Widget. Es wird nur auf ausdrücklichen Tipp gelesen, nie im Hintergrund.
+- **Dokumenten-Scan:** Kamera mit automatischer Randerkennung, Perspektivkorrektur und mehrseitigen Scans (Google ML Kit Document Scanner). Das Ergebnis wird wie ein Screenshot analysiert, mehrseitige Scans als ein Eintrag mit Seiten.
+
+#### 5.4 Verknüpfen und absichern
+
+- **Aufgaben exportieren:** Aufgaben lassen sich über das Teilen-Menü weitergeben, per Mail an sich selbst senden oder als Text in die Zwischenablage kopieren. Optional wird eine Aufgabe als VTODO in den Kalender geschrieben, falls der CalDAV-Kalender Aufgaben unterstützt (sonst weglassen).
+- **Verschlüsseltes Backup:** Export der Datenbank und Bilder als verschlüsseltes ZIP (AES, Passwort vom Nutzer) in einen frei wählbaren Ordner über den Storage Access Framework (lokal, Nextcloud oder WebDAV-Ordner, soweit als Dokumentenanbieter eingebunden). Optional ein automatisches Backup per WorkManager (täglich oder wöchentlich) mit Anzeige des letzten Erfolgs. Der Import prüft das Passwort und fragt vor dem Überschreiben nach.
+- **App-Sperre:** Optionale Sperre mit Fingerabdruck bzw. Geräte-PIN (`BiometricPrompt`). Sie greift beim Start und nach einstellbarer Zeit im Hintergrund. Der App-Switcher zeigt keine Vorschau (`FLAG_SECURE`, einstellbar), und Einträge der Kategorie "Support" können zusätzlich einzeln gesperrt werden.
+
+#### 5.5 Support-Notizen
+
+- Neue Kategorie **"Support"** für Kundeninfos (Kunde, Ticketnummer, IPs, Hostnamen, Vorgehen, Ansprechpartner). Die Kategorie lässt sich in den Einstellungen mit der App-Sperre einzeln schützen. Eine Notiz kann einem Kunden zugeordnet werden, und es gibt eine Ansicht pro Kunde.
+- **Wichtig:** Keine Zugangsdaten speichern. Die KI-Instruktion lautet, Passwörter, Tokens und Schlüssel **nicht** in Felder zu übernehmen, und die App warnt, wenn ein Eintrag danach aussieht ("Sieht nach einem Passwort aus, bitte im Passwortmanager speichern"). Einträge dieser Kategorie werden nur an die KI gesendet, wenn die Einstellung "Support-Notizen analysieren" aktiv ist. Voreinstellung: **aus**, die Notizen bleiben dann lokal und ohne KI-Auswertung.
+
+### 6. Einstellungen
+
+- Anbieter, Modell und API-Key. Der Key wird verschlüsselt gespeichert (Android Keystore bzw. EncryptedSharedPreferences) und kommt nie in den Code oder ins Log.
+- Screenshot-Beobachtung ein/aus, Kalenderauswahl, Export aller Einträge als JSON/ZIP und Import.
+- Schwellwert für unsichere Termine, Uhrzeit der täglichen Zusammenfassung, Regeln, Backup-Ziel und -Rhythmus, App-Sperre, Schalter "Support-Notizen analysieren", Audio nach Transkription löschen.
+- Daten löschen.
+
+## Nicht-Ziele
+
+- Kein Play-Store-Release, kein Login, kein eigenes Backend, keine eigene Cloud-Synchronisation (Backups gehen nur in einen vom Nutzer gewählten Ordner).
+- Kein eigener CalDAV-Client.
+- Kein Passwortmanager: Zugangsdaten werden nicht gespeichert.
+- Keine automatische Zahlung von Rechnungen.
+
+## Abnahmekriterien
+
+1. Screenshot teilen: Die App legt ihn ab und liefert in unter 30 Sekunden Titel, Kategorie, Tags und erkannte Termine.
+2. Ein erkannter Termin, der schon im Kalender steht, wird als "schon vorhanden" markiert und nicht doppelt angelegt.
+3. Der Dubletten-Scan löscht ohne Bestätigung nie etwas, und ein gelöschter Termin lässt sich aus dem Protokoll wiederherstellen.
+4. Ein Wechsel des Anbieters in den Einstellungen funktioniert ohne Neuinstallation und ohne Datenverlust.
+5. Die App läuft ohne API-Key im Offline-Modus: Erfassen und Suchen funktionieren, die Analyse wartet auf Netz und Key.
+6. Eine erkannte Frist erzeugt eine Erinnerung, die zur eingestellten Zeit als Benachrichtigung erscheint und sich verschieben oder erledigen lässt.
+7. Die Frage "Wo habe ich X gespeichert?" liefert eine Antwort mit antippbaren Quell-Einträgen. Findet sich nichts, sagt die App das und erfindet nichts.
+8. Ein Beleg-Screenshot ergibt einen Eintrag mit Händler, Betrag und Frist, und der CSV-Export enthält ihn.
+9. Das Backup lässt sich mit Passwort erstellen und auf einem frisch installierten Gerät wiederherstellen.
+10. Mit aktiver App-Sperre ist ohne Fingerabdruck bzw. PIN kein Inhalt sichtbar, auch nicht im App-Switcher. Support-Notizen werden ohne den Schalter "Support-Notizen analysieren" nie an die KI gesendet.
+
+## Vorgehen
+
+Arbeite in Etappen: (1) Datenmodell, Ablage und UI, (2) Erfassen per Teilen-Menü, (3) Analyse mit dem ersten Anbieter, (4) weitere Anbieter, (5) Kalender-Abgleich, (6) Dubletten-Bereinigung, (7) Screenshot-Beobachtung, (8) Erinnerungen und tägliche Zusammenfassung, (9) Widget, Quick-Kachel, Zwischenablage und Sprachnotizen, (10) Dokumenten-Scan und Belege mit CSV-Export, (11) Sammlungen, Regeln und ähnliche Einträge, (12) Fragen an den eigenen Bestand, (13) App-Sperre, Support-Notizen und verschlüsseltes Backup. Liefere nach jeder Etappe einen lauffähigen Stand und eine kurze Testanleitung.

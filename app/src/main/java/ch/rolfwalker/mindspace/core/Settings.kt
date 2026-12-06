@@ -1,0 +1,42 @@
+package ch.rolfwalker.mindspace.core
+
+import android.content.Context
+
+enum class ProviderId(val label: String, val defaultModel: String) {
+    GEMINI("Gemini", "gemini-flash-latest"),
+    OPENAI("OpenAI", "gpt-5.4-mini"),
+    CLAUDE("Claude", "claude-sonnet-5-5"),
+}
+
+object Settings {
+    private fun p(ctx: Context) = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun provider(ctx: Context): ProviderId =
+        runCatching { ProviderId.valueOf(p(ctx).getString("provider", ProviderId.GEMINI.name)!!) }
+            .getOrDefault(ProviderId.GEMINI)
+
+    fun setProvider(ctx: Context, id: ProviderId) = p(ctx).edit().putString("provider", id.name).apply()
+
+    fun model(ctx: Context, id: ProviderId): String =
+        p(ctx).getString("model_${id.name}", null)?.takeIf { it.isNotBlank() } ?: id.defaultModel
+
+    fun setModel(ctx: Context, id: ProviderId, model: String) =
+        p(ctx).edit().putString("model_${id.name}", model.trim()).apply()
+
+    fun apiKey(ctx: Context, id: ProviderId): String = Secrets.get(ctx, "key_${id.name}")
+
+    fun setApiKey(ctx: Context, id: ProviderId, key: String) = Secrets.put(ctx, "key_${id.name}", key.trim())
+
+    /** Calendars to compare against. null = never chosen, which means all calendars. */
+    fun readCalendarIds(ctx: Context): Set<Long>? =
+        p(ctx).getStringSet("cal_read", null)?.mapNotNull { it.toLongOrNull() }?.toSet()
+
+    fun setReadCalendarIds(ctx: Context, ids: Set<Long>) =
+        p(ctx).edit().putStringSet("cal_read", ids.map { it.toString() }.toSet()).apply()
+
+    /** Calendar new events are written to. null = first writable calendar. */
+    fun writeCalendarId(ctx: Context): Long? =
+        p(ctx).getLong("cal_write", -1L).takeIf { it >= 0 }
+
+    fun setWriteCalendarId(ctx: Context, id: Long) = p(ctx).edit().putLong("cal_write", id).apply()
+}

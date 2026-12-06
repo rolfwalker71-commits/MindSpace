@@ -1,0 +1,271 @@
+package ch.rolfwalker.mindspace.ui
+
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import ch.rolfwalker.mindspace.core.CalendarAccess
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ch.rolfwalker.mindspace.analysis.Analysis
+import ch.rolfwalker.mindspace.core.EventSuggestion
+import ch.rolfwalker.mindspace.core.STATUS_FAILED
+import ch.rolfwalker.mindspace.core.Store
+import ch.rolfwalker.mindspace.core.UNCERTAIN_THRESHOLD
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DetailScreen(id: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val entry = Store.entries.firstOrNull { it.id == id }
+    LaunchedEffect(entry == null) { if (entry == null) onBack() }
+    if (entry == null) return
+
+    val color = categoryColor(entry.category)
+    val bitmap = remember(entry.imageFile) {
+        entry.imageFile?.let { Store.imageFile(it) }?.takeIf { it.exists() }
+            ?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(entry.category) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") }
+                },
+            )
+        },
+    ) { pad ->
+        Column(
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.FillWidth,
+                )
+            }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(color).padding(14.dp),
+            ) {
+                Text(entry.category, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
+                Text(
+                    entry.title.ifBlank { "Ohne Titel" },
+                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+                )
+                if (entry.tags.isNotEmpty()) {
+                    Text(entry.tags.joinToString("  ") { "#$it" }, color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
+                }
+            }
+            if (entry.status == STATUS_FAILED) {
+                Text(entry.error ?: "Analyse fehlgeschlagen", color = MaterialTheme.colorScheme.error)
+            }
+            if (entry.summary.isNotBlank()) Text(entry.summary)
+
+            if (entry.events.isNotEmpty()) {
+                Section("Termine")
+                entry.events.forEach { EventBlock(it) }
+            }
+            if (entry.tasks.isNotEmpty()) {
+                Section("Aufgaben")
+                entry.tasks.forEach { Block { Text(it) } }
+            }
+            if (entry.text.isNotBlank()) {
+                Section("Originaltext")
+                Block { Text(entry.text, fontSize = 13.sp) }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { Analysis.enqueue(ctx, entry.id) }) { Text("Erneut analysieren") }
+                OutlinedButton(onClick = { Store.remove(entry.id); onBack() }) { Text("Löschen") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Block(content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(10.dp)
+    ) { Column { content() } }
+}
+
+@Composable
+private fun EventBlock(ev: EventSuggestion) {
+    val ctx = LocalContext.current
+    var granted by remember { mutableStateOf(CalendarAccess.hasPermission(ctx)) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var editing by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        granted = CalendarAccess.hasPermission(ctx)
+    }
+    val match by produceState<CalendarAccess.Match?>(null, granted, refresh, ev) {
+        value = if (granted) withContext(Dispatchers.IO) { CalendarAccess.match(ctx, ev) } else null
+    }
+    val uncertain = ev.confidence < UNCERTAIN_THRESHOLD || ev.start == null
+
+    Block {
+        Text(ev.titel.ifBlank { "Termin" }, fontWeight = FontWeight.Medium)
+        Text(
+            listOfNotNull(
+                ev.start?.let { "Start: ${it.replace('T', ' ').take(16)}" } ?: "Start: unbekannt",
+                ev.ende?.let { "Ende: ${it.replace('T', ' ').take(16)}" },
+                ev.ort,
+            ).joinToString(" · "),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (uncertain) {
+            Text("Unsicher: bitte Datum prüfen", fontSize = 12.sp, color = Amber)
+        }
+
+        val m = match
+        when {
+            !granted -> OutlinedButton(onClick = { launcher.launch(CalendarAccess.PERMISSIONS) }) {
+                Text("Kalender-Abgleich erlauben")
+            }
+            m == null -> Text("Abgleich läuft …", fontSize = 12.sp)
+            m.status == CalendarAccess.Status.EXISTING -> {
+                val ex = m.existing!!
+                Text("\u2713 Schon im Kalender", color = StatusGreen, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                Text("${ex.title} · ${ex.whenText()} · ${ex.calendar}", fontSize = 12.sp)
+                OutlinedButton(onClick = {
+                    runCatching {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, CalendarAccess.eventUri(ex.eventId)))
+                    }
+                }) { Text("Termin öffnen") }
+            }
+            m.status == CalendarAccess.Status.CONFLICT -> {
+                Text("\u26A0 Überschneidet sich mit:", color = StatusOrange, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                m.overlapping.take(3).forEach { Text("${it.title} · ${it.whenText()}", fontSize = 12.sp) }
+                OutlinedButton(onClick = { editing = true }) { Text("Trotzdem hinzufügen …") }
+            }
+            else -> Button(onClick = { editing = true }) {
+                Text(if (uncertain) "Prüfen und hinzufügen …" else "Zum Kalender hinzufügen")
+            }
+        }
+    }
+
+    if (editing) {
+        EventEditDialog(
+            ev = ev,
+            conflicts = match?.overlapping.orEmpty(),
+            onDismiss = { editing = false },
+            onSaved = { editing = false; refresh++ },
+        )
+    }
+}
+
+/** Always shown before anything is written to the calendar, so a wrong date is caught here. */
+@Composable
+private fun EventEditDialog(ev: EventSuggestion, conflicts: List<CalendarAccess.Found>, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    val ctx = LocalContext.current
+    val startMs = CalendarAccess.parseIso(ev.start)
+    var title by remember { mutableStateOf(ev.titel) }
+    var start by remember { mutableStateOf(startMs?.let { CalendarAccess.format(it) } ?: "") }
+    var end by remember { mutableStateOf(CalendarAccess.parseIso(ev.ende)?.let { CalendarAccess.format(it) } ?: "") }
+    var place by remember { mutableStateOf(ev.ort.orEmpty()) }
+    val startValue = CalendarAccess.parseDisplay(start)
+    val endValue = if (end.isBlank()) null else CalendarAccess.parseDisplay(end)
+    val endInvalid = end.isNotBlank() && endValue == null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Termin prüfen") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (conflicts.isNotEmpty()) {
+                    Text("\u26A0 Überschneidet sich mit: " + conflicts.take(3).joinToString { it.title }, color = StatusOrange, fontSize = 12.sp)
+                }
+                OutlinedTextField(title, { title = it }, label = { Text("Titel") }, singleLine = true)
+                OutlinedTextField(
+                    start, { start = it }, label = { Text("Start (dd.MM.yyyy HH:mm)") }, singleLine = true,
+                    isError = startValue == null,
+                    supportingText = { if (startValue == null) Text("Bitte Datum und Uhrzeit eintragen") },
+                )
+                OutlinedTextField(
+                    end, { end = it }, label = { Text("Ende (optional)") }, singleLine = true,
+                    isError = endInvalid,
+                    supportingText = { if (endInvalid) Text("Format dd.MM.yyyy HH:mm") else Text("Leer = 1 Stunde") },
+                )
+                OutlinedTextField(place, { place = it }, label = { Text("Ort") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = startValue != null && !endInvalid && title.isNotBlank(),
+                onClick = {
+                    val s = startValue!!
+                    val e = (endValue ?: (s + 60 * 60 * 1000L)).coerceAtLeast(s + 60_000L)
+                    val id = if (ev.ganztaegig) {
+                        val ds = CalendarAccess.allDayMillis(s)
+                        CalendarAccess.insert(ctx, title.trim(), ds, ds + 24 * 60 * 60 * 1000L, place, true)
+                    } else {
+                        CalendarAccess.insert(ctx, title.trim(), s, e, place, false)
+                    }
+                    Toast.makeText(
+                        ctx,
+                        if (id != null) "Im Kalender angelegt" else "Anlegen nicht möglich (kein schreibbarer Kalender?)",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    if (id != null) onSaved()
+                },
+            ) { Text(if (conflicts.isEmpty()) "Anlegen" else "Trotzdem anlegen") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}

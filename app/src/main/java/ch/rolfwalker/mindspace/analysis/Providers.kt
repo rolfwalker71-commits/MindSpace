@@ -1,0 +1,192 @@
+package ch.rolfwalker.mindspace.analysis
+
+import android.content.Context
+import android.util.Base64
+import ch.rolfwalker.mindspace.core.AnalysisResult
+import ch.rolfwalker.mindspace.core.ProviderId
+import ch.rolfwalker.mindspace.core.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+class ApiException(val code: Int, message: String) : IOException("HTTP $code: $message")
+
+object Prompt {
+    fun system(now: ZonedDateTime): String {
+        val today = now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        val weekday = now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN)
+        return """
+Du bist der Analyse-Teil einer persönlichen Notiz-App (Schweiz, Deutsch). Du bekommst Text und/oder ein Bild (Screenshot, Foto, Beleg).
+Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Erklärtext, in diesem Schema:
+{"titel": string (max. 60 Zeichen), "zusammenfassung": string (max. 3 Sätze), "kategorie": eine von Termin, Aufgabe, Idee, Rezept, Einkauf, Kontakt, Wissen, Beleg, Sonstiges, "tags": string[] (max. 5, kleingeschrieben, ohne #), "termine": [{"titel": string, "start": ISO-8601 mit Offset oder null, "ende": ISO-8601 mit Offset oder null, "ort": string oder null, "ganztaegig": boolean, "confidence": Zahl von 0 bis 1}], "aufgaben": string[]}
+Regeln:
+- Heute ist $weekday, $today (Zeitzone Europe/Zurich). Relative Angaben wie "nächsten Freitag" oder "morgen" relativ dazu auflösen.
+- Fehlende Angaben (z. B. Uhrzeit) als null lassen und nichts erfinden. Confidence senken, wenn Datum oder Uhrzeit geraten werden müssen.
+- Passwörter, Zugangsdaten, Schlüssel und Tokens niemals übernehmen.
+- Ausgabesprache Deutsch (Schweizer Schreibweise, kein ß).
+""".trimIndent()
+    }
+}
+
+interface Provider {
+    val key: String
+    suspend fun analyze(text: String, image: ByteArray?, now: ZonedDateTime): AnalysisResult
+}
+
+private val client = OkHttpClient.Builder()
+    .connectTimeout(30, TimeUnit.SECONDS)
+    .readTimeout(120, TimeUnit.SECONDS)
+    .build()
+private val JSON_TYPE = "application/json".toMediaType()
+private val parser = Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }
+
+private fun b64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
+private fun userText(text: String) = text.ifBlank { "(kein Text, nur Bild)" }
+
+private suspend fun post(url: String, headers: Map<String, String>, body: JsonObject): JsonObject =
+    withContext(Dispatchers.IO) {
+        val rb = Request.Builder().url(url).post(body.toString().toRequestBody(JSON_TYPE))
+        headers.forEach { (k, v) -> rb.header(k, v) }
+        client.newCall(rb.build()).execute().use { resp ->
+            val s = resp.body.string()
+            if (!resp.isSuccessful) throw ApiException(resp.code, s.take(300))
+            parser.parseToJsonElement(s).jsonObject
+        }
+    }
+
+fun parseResult(raw: String): AnalysisResult {
+    val s = raw.trim()
+    val a = s.indexOf('{')
+    val b = s.lastIndexOf('}')
+    require(a >= 0 && b > a) { "Keine JSON-Antwort erhalten" }
+    return parser.decodeFromString(AnalysisResult.serializer(), s.substring(a, b + 1))
+}
+
+class GeminiProvider(override val key: String, private val model: String) : Provider {
+    override suspend fun analyze(text: String, image: ByteArray?, now: ZonedDateTime): AnalysisResult {
+        val body = buildJsonObject {
+            putJsonObject("systemInstruction") {
+                putJsonArray("parts") { addJsonObject { put("text", Prompt.system(now)) } }
+            }
+            putJsonArray("contents") {
+                addJsonObject {
+                    putJsonArray("parts") {
+                        addJsonObject { put("text", userText(text)) }
+                        if (image != null) addJsonObject {
+                            putJsonObject("inline_data") {
+                                put("mime_type", "image/jpeg")
+                                put("data", b64(image))
+                            }
+                        }
+                    }
+                }
+            }
+            putJsonObject("generationConfig") { put("responseMimeType", "application/json") }
+        }
+        val resp = post(
+            "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+            mapOf("x-goog-api-key" to key),
+            body,
+        )
+        val out = resp["candidates"]!!.jsonArray[0].jsonObject["content"]!!.jsonObject["parts"]!!
+            .jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        return parseResult(out)
+    }
+}
+
+class OpenAiProvider(override val key: String, private val model: String) : Provider {
+    override suspend fun analyze(text: String, image: ByteArray?, now: ZonedDateTime): AnalysisResult {
+        val body = buildJsonObject {
+            put("model", model)
+            putJsonObject("response_format") { put("type", "json_object") }
+            putJsonArray("messages") {
+                addJsonObject {
+                    put("role", "system")
+                    put("content", Prompt.system(now))
+                }
+                addJsonObject {
+                    put("role", "user")
+                    putJsonArray("content") {
+                        addJsonObject { put("type", "text"); put("text", userText(text)) }
+                        if (image != null) addJsonObject {
+                            put("type", "image_url")
+                            putJsonObject("image_url") { put("url", "data:image/jpeg;base64," + b64(image)) }
+                        }
+                    }
+                }
+            }
+        }
+        val resp = post(
+            "https://api.openai.com/v1/chat/completions",
+            mapOf("Authorization" to "Bearer $key"),
+            body,
+        )
+        val out = resp["choices"]!!.jsonArray[0].jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content
+        return parseResult(out)
+    }
+}
+
+class ClaudeProvider(override val key: String, private val model: String) : Provider {
+    override suspend fun analyze(text: String, image: ByteArray?, now: ZonedDateTime): AnalysisResult {
+        val body = buildJsonObject {
+            put("model", model)
+            put("max_tokens", 1500)
+            put("system", Prompt.system(now))
+            putJsonArray("messages") {
+                addJsonObject {
+                    put("role", "user")
+                    putJsonArray("content") {
+                        if (image != null) addJsonObject {
+                            put("type", "image")
+                            putJsonObject("source") {
+                                put("type", "base64")
+                                put("media_type", "image/jpeg")
+                                put("data", b64(image))
+                            }
+                        }
+                        addJsonObject { put("type", "text"); put("text", userText(text)) }
+                    }
+                }
+            }
+        }
+        val resp = post(
+            "https://api.anthropic.com/v1/messages",
+            mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"),
+            body,
+        )
+        val out = resp["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        return parseResult(out)
+    }
+}
+
+object Providers {
+    fun current(ctx: Context): Provider {
+        val id = Settings.provider(ctx)
+        val key = Settings.apiKey(ctx, id)
+        val model = Settings.model(ctx, id)
+        return when (id) {
+            ProviderId.GEMINI -> GeminiProvider(key, model)
+            ProviderId.OPENAI -> OpenAiProvider(key, model)
+            ProviderId.CLAUDE -> ClaudeProvider(key, model)
+        }
+    }
+}
