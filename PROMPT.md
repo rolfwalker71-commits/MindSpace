@@ -132,7 +132,7 @@ Der Status "Schon vorhanden" beruht auf Ähnlichkeit von Zeit und Titel. Die App
 
 ## Nicht-Ziele
 
-- Kein Play-Store-Release, kein Login, kein eigenes Backend, keine eigene Cloud-Synchronisation (Backups gehen nur in einen vom Nutzer gewählten Ordner).
+- Kein Play-Store-Release, keine Fremdcloud. Bis Etappe 13 gab es auch kein Backend und keinen Sync; ab Etappe 14 gibt es einen **eigenen** PocketBase-Server (Proxmox) als zentralen Datenbestand. Ohne eingerichteten Server arbeitet die App wie bisher rein lokal (Backups gehen weiter in einen gewählten Ordner).
 - Kein eigener CalDAV-Client.
 - Kein Passwortmanager: Zugangsdaten werden nicht gespeichert.
 - Keine automatische Zahlung von Rechnungen.
@@ -153,7 +153,51 @@ Der Status "Schon vorhanden" beruht auf Ähnlichkeit von Zeit und Titel. Die App
 12. Mit ausgeschalteter KI-Freigabe für den Arbeitskalender erscheinen dessen Termine nie in einer Anfrage an den KI-Anbieter (prüfbar am gesendeten Text). Abgleich und Dubletten-Scan funktionieren trotzdem.
 13. Ein angelegter Termin bleibt mit seinem Eintrag verknüpft, auch nach einer Synchronisation. Geht er verloren, steht in der Detailansicht "Termin nicht mehr gefunden".
 14. Die Frage "Habe ich am Donnerstag Zeit?" wird aus allen gelesenen Kalendern beantwortet, und "Freie Zeit finden" schlägt nur wirklich freie Fenster vor.
+15. Ein am Handy abgelegter Eintrag erscheint nach dem Abgleich auf dem Tablet und in der Web-App, samt Bild. Ein am Mac im Browser abgelegter Eintrag erscheint auf dem Handy, wird dort oder auf dem Server analysiert und hat danach dieselben Felder wie ein am Handy erfasster.
+16. Ohne Netz oder bei ausgeschaltetem Server funktionieren Erfassen, Suchen und Ändern auf dem Handy wie bisher; die Änderungen gehen später hinaus. Ein Löschen auf einem Gerät löscht den Eintrag überall, und zwei Änderungen am selben Eintrag ergeben nie stillschweigend Datenverlust (jüngere gewinnt, die ältere Fassung bleibt im Konfliktprotokoll).
+17. Support-Notizen verlassen das Gerät nur verschlüsselt (Etappe 14e) bzw. gar nicht, solange der Schalter dafür aus ist. API-Schlüssel und Einstellungen werden nie synchronisiert.
+
+
+## Etappe 14: Sync und Web (PocketBase)
+
+Ziel: Mind Space wird das zentrale "Brain". Derselbe Bestand auf Handy, Tablet und im Browser/Mac, Ablegen auch vom Mac aus. Der Server ist ein eigener **PocketBase** auf Proxmox, kein Fremdanbieter. Die Android-App bleibt "offline first": der lokale Speicher (`Store`) bleibt die Arbeitsgrundlage, der Server ist die gemeinsame Wahrheit und der Abgleich läuft im Hintergrund.
+
+### Entscheide (festgelegt, Änderung nur mit Rückfrage)
+
+- **Server:** PocketBase (ein Programm, SQLite, Login, Dateispeicher, Echtzeit). Läuft in einem LXC-Container oder einer VM auf Proxmox, per Docker oder als Binärdatei, hinter dem Nginx Proxy Manager mit HTTPS und eigener (Sub-)Domain. HTTPS ist Pflicht (PWA, Login, Android blockiert Klartext). Erreichbarkeit von unterwegs über die öffentliche Domain; alternativ nur im Heimnetz/VPN, dann gleicht das Handy unterwegs nicht ab.
+- **Konto:** ein Nutzer in der PocketBase-Sammlung `users`, Registrierung abgeschaltet. Alle Sammlungen sind nur für diesen angemeldeten Nutzer lesbar und schreibbar (API-Regeln). Das Handy hält den Token, das Passwort liegt verschlüsselt in `Secrets`.
+- **Web-App:** **PWA** als statische Seite, von PocketBase selbst ausgeliefert (`pb_public`, gleiche Herkunft, kein CORS, ein Container). Installierbar auf Mac (Chrome "Installieren", Safari "Zum Dock"), Tablet und Handy. Eine native Mac-App ist nur der Plan B, falls die PWA an einer der Grenzen unten scheitert; sie würde dieselbe Server-Schnittstelle nutzen.
+- **Was synchronisiert wird:** Einträge (samt Bildern, Seiten, Audio), Sammlungen, Regeln. **Nie:** API-Schlüssel, Einstellungen, App-Sperre, Backup-Passwort, Kalender-Rollen, Protokoll gelöschter Kalendertermine (alles geräteeigen).
+- **Analyse:** Am Handy erfasste Einträge analysiert weiterhin das Handy mit seinem Schlüssel (Etappe 3 bleibt unverändert). Im Browser erfasste Einträge analysiert der **Server** (PocketBase-Hook, Schlüssel nur in der Server-Umgebung, nie im Web-Client), damit der Mac nicht vom Handy abhängt. Der Prompt steht dann an zwei Stellen (Kotlin `Prompt.system` und Server `prompt.txt`) und muss bei Änderungen in beiden angepasst werden; das Ergebnis-Schema ist dasselbe.
+- **Kalender** bleibt Sache des Handys (CalendarContract/DAVx5). Die Web-App zeigt erkannte Termine, bietet "Als .ics laden" und legt selbst nichts an. Freie-Zeit-Abfragen und "Fragen an den Bestand" mit Kalender laufen nur am Handy; im Web zunächst nur Suche (die Frage-Funktion kann später serverseitig folgen).
+- **Erinnerungen:** Alarme sind pro Gerät. Einstellung "Erinnerungen auf diesem Gerät" (Standard an am Handy, aus am Tablet), damit nicht jedes Gerät klingelt.
+
+### Datenmodell und Abgleich
+
+- Neue Felder in `Entry`: `updatedAt` (ms, bei jeder Änderung in `Store.add/update` gesetzt), `rev` (Zähler). Löschen schreibt einen **Grabstein** (`id`, `deletedAt`) in `files/tombstones.json`; Grabsteine werden nach 60 Tagen auf dem Server entfernt. Dasselbe für Sammlungen und Regeln.
+- PocketBase-Sammlung `entries`: `id` (= Entry-ID), `data` (JSON des ganzen Entry ohne Dateien), `updatedAt`, `deleted` (bool), `images` (Dateien, Seite 1 zuerst), `audio` (Datei), `source` (`android`|`web`). Zusätzlich `collections`, `rules` (je `data`, `updatedAt`, `deleted`) und `conflicts` (verlorene Fassungen, 30 Tage).
+- **Regel:** pro Datensatz gewinnt der höhere `updatedAt`; bei Gleichstand der Server. Die unterlegene Fassung geht ins Konfliktprotokoll, nicht verloren. Felder wie `doneTasks` werden nicht feldweise gemischt (bewusst einfach).
+- **Ablauf (`sync/SyncEngine`, OkHttp, PocketBase-REST):** 1. Anmelden (`auth-with-password`, Token erneuern). 2. Server-Änderungen seit `lastPull` holen (`filter=updatedAt>…`), zusammenführen. 3. Lokale Änderungen seit `lastPush` und Grabsteine hochladen (Bilder zuerst als Multipart). 4. Fehler lassen die Warteschlange stehen, nächster Lauf macht weiter (idempotent über die ID). Auslöser: nach jeder lokalen Änderung (entprellt, WorkManager mit Netzbedingung), beim Start/Zurückkehren, periodisch alle 15 Minuten. Optional Echtzeit (SSE) nur im Vordergrund.
+- **Erster Abgleich:** Assistent mit Bestätigung ("Server leer: alles hochladen" oder "Server hat Daten: zusammenführen"); nie stillschweigend überschreiben. Vorher ein automatisches verschlüsseltes Backup (Etappe 13).
+- Bilder: beim Abgleich komplett laden (max. 1600 px JPEG, ca. 300 KB), damit Offline-Nutzung bleibt.
+- Das `.msbackup` bleibt als unabhängige Sicherung; Server-seitig zusätzlich PocketBase-Backup und Proxmox-Snapshot.
+
+### Unteretappen (jeweils lauffähiger Stand und Testanleitung)
+
+- **14a Server:** `server/` im Repo: `docker-compose.yml`, PocketBase-Migrationen für die Sammlungen und API-Regeln, `pb_hooks` (Grundgerüst), README mit Proxmox-LXC-Anleitung, NPM-Eintrag, Erstbenutzer, Backup. Prüfen mit `curl` (anmelden, Datensatz anlegen und lesen, fremder Zugriff abgelehnt).
+- **14b Android-Sync:** `sync/`-Paket, `updatedAt` und Grabsteine, Einstellungen "Sync" (Server-Adresse, Konto, Status, "Jetzt abgleichen", Konflikte ansehen), Erst-Abgleich-Assistent, Schalter "Erinnerungen auf diesem Gerät". JVM-Unit-Tests für die Zusammenführung (Konflikt, Löschen gegen Ändern, Gleichstand). Prüfen mit zwei Emulatoren (Handy und Tablet) gegen einen lokalen PocketBase.
+- **14c Web-PWA:** `web/` (Vite, TypeScript, schlank; Build in `server/pb_public`). Anmelden, Liste mit Suche und Filtern wie am Handy, Detail mit Bild und Vollbild, Notiz tippen, Bild/Screenshot per Einfügen (Cmd+V) oder Ziehen ablegen, Aufgaben abhaken, wichtig, Kategorie, Löschen mit Rückgängig, "Heute", Sammlungen ansehen, Support-Ansicht, Termine als .ics. Service Worker für die App-Hülle (Start offline), Daten nur online (Lesecache in IndexedDB als spätere Ausbaustufe). Gestaltung wie die App (Farben, Kacheln, Hell/Dunkel).
+- **14d Server-Analyse:** `pb_hooks` ruft den gewählten Anbieter für `source=web`-Einträge auf, schreibt dieselben Felder wie die App (inkl. Beleg, Regeln laufen weiter am Handy beim nächsten Abgleich oder serverseitig in einfacher Form). Schlüssel in der Server-Umgebung.
+- **14e Verschlüsselung (optional, vor der Nutzung mit Kundendaten entscheiden):** `data` der Einträge der Kategorie Support (später auf Wunsch alle) wird vor dem Hochladen mit einem Schlüssel aus einer Passphrase verschlüsselt (AES-GCM, PBKDF2; Android und Web-Client getrennt eingegeben, der Server sieht nur Chiffretext). Folge: keine serverseitige Analyse für diese Einträge, passend zum Schalter "Support-Notizen analysieren".
+
+### Grenzen der PWA (bewusst)
+
+Kein globaler Tastenkürzel zum Ablegen, kein Beobachten von Screenshots, kein Zugriff auf den Mac-Kalender, auf Safari kein Hintergrund-Abgleich. Reicht das nicht, kommt eine kleine Mac-Menüleisten-App (Kürzel, Screenshot-Ordner beobachten, Teilen-Menü) dazu, die dieselbe Server-Schnittstelle nutzt.
+
+### Offene Punkte für den Start
+
+Domain/Subdomain und ob die Erreichbarkeit öffentlich oder per VPN sein soll; Proxmox-Variante (LXC mit Docker oder VM); ob Etappe 14e (Verschlüsselung) von Anfang an dabei ist.
 
 ## Vorgehen
 
-Arbeite in Etappen: (1) Datenmodell, Ablage und UI, (2) Erfassen per Teilen-Menü, (3) Analyse mit dem ersten Anbieter, (4) weitere Anbieter, (5) Kalender-Abgleich, **(5a) Kalender-Rollen: Lesen/Schreiben/KI-Freigabe pro Kalender und automatischer Zielkalender, nachgezogen nach Etappe 8**, (6) Dubletten-Bereinigung, (7) Screenshot-Beobachtung, (8) Erinnerungen und tägliche Zusammenfassung, **(8a) Eintrag und Termin verknüpfen, "Heute" mit Terminen und Unterlagen, freie Zeit finden**, (9) Widget, Quick-Kachel, Zwischenablage und Sprachnotizen, (10) Dokumenten-Scan und Belege mit CSV-Export, (11) Sammlungen (mit Kalender), Regeln (mit Zielkalender) und ähnliche Einträge, (12) Fragen an den eigenen Bestand (mit Kalender), (13) App-Sperre, Support-Notizen und verschlüsseltes Backup. Liefere nach jeder Etappe einen lauffähigen Stand und eine kurze Testanleitung.
+Arbeite in Etappen: (1) Datenmodell, Ablage und UI, (2) Erfassen per Teilen-Menü, (3) Analyse mit dem ersten Anbieter, (4) weitere Anbieter, (5) Kalender-Abgleich, **(5a) Kalender-Rollen: Lesen/Schreiben/KI-Freigabe pro Kalender und automatischer Zielkalender, nachgezogen nach Etappe 8**, (6) Dubletten-Bereinigung, (7) Screenshot-Beobachtung, (8) Erinnerungen und tägliche Zusammenfassung, **(8a) Eintrag und Termin verknüpfen, "Heute" mit Terminen und Unterlagen, freie Zeit finden**, (9) Widget, Quick-Kachel, Zwischenablage und Sprachnotizen, (10) Dokumenten-Scan und Belege mit CSV-Export, (11) Sammlungen (mit Kalender), Regeln (mit Zielkalender) und ähnliche Einträge, (12) Fragen an den eigenen Bestand (mit Kalender), (13) App-Sperre, Support-Notizen und verschlüsseltes Backup, (14) Sync mit eigenem PocketBase-Server und Web-PWA (14a Server, 14b Android-Sync, 14c Web-App, 14d Server-Analyse, 14e Verschlüsselung). Liefere nach jeder Etappe einen lauffähigen Stand und eine kurze Testanleitung.

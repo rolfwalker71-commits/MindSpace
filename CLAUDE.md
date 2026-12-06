@@ -72,4 +72,4 @@ Etappen 1 bis 13, 5a und 8a aus `PROMPT.md` sind gebaut. Auf dem Emulator (`mind
 - Paket `ch.rolfwalker.mindspace`, Pakete `core/`, `analysis/`, `system/`, `ui/`, dazu `ShareActivity` und `MainActivity`. Kalender-, Mikrofon- und weitere Rechte erst mit der jeweiligen Etappe und erst bei der ersten Nutzung anfragen.
 - Vor dem ersten KI-Test prüfen, ob die Standard-Modellnamen (`gemini-flash-latest`, `gpt-5.4-mini`, `claude-sonnet-5-5`) bei den Anbietern existieren.
 - Grafiken: `app/src/main/res/drawable-nodpi/info_*.png` (ElevenLabs, 1280x720, als Banner in Heute/Dubletten und im Leerzustand), App-Icon: adaptives Gehirn-Icon (`ic_launcher_foreground.xml`, Hintergrund `#534AB7`), Logo in der App-Leiste `ic_mindspace_logo.xml`.
-- Noch offen: optional ein Anbieter "Auf dem Gerät" mit Gemini Nano/AICore; Gerätesync (Mac, mehrere Geräte) ist noch nicht entschieden (`PROMPT.md` nennt Sync als Nicht-Ziel).
+- Noch offen: optional ein Anbieter "Auf dem Gerät" mit Gemini Nano/AICore; Etappe 14 (Sync mit PocketBase auf Proxmox, Web-PWA für Mac/Tablet) ist in `PROMPT.md` geplant, noch nichts gebaut.
