@@ -43,7 +43,7 @@ fun categoryColor(category: String): Color = when (category) {
     "Rezept" -> Color(0xFF993556)
     "Einkauf" -> Amber
     "Kontakt" -> Color(0xFF3B6D11)
-    "Wissen" -> Color(0xFF3C3489)
+    "Wissen" -> Color(0xFF8A5A2B)
     "Beleg" -> Coral
     "Support" -> Color(0xFF0F6E7A)
     else -> Color(0xFF5F5E5A)
@@ -106,6 +106,11 @@ fun MindSpaceTheme(content: @Composable () -> Unit) {
 /** Soft tinted container for a category colour, readable in light and dark. */
 @Composable
 fun tintOf(color: Color): Color = color.copy(alpha = if (isSystemDark()) 0.28f else 0.14f)
+
+/** Card background with a light touch of the category colour (about 12 % light, 18 % dark) over the neutral surface. */
+@Composable
+fun cardTint(category: String): Color =
+    androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceVariant, categoryColor(category), if (isSystemDark()) 0.18f else 0.12f)
 
 @Composable
 fun onTint(color: Color): Color = if (isSystemDark()) androidx.compose.ui.graphics.lerp(color, Color.White, 0.55f) else color

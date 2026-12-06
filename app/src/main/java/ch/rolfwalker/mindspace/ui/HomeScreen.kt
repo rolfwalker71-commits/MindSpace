@@ -81,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -443,9 +444,16 @@ private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit, onLongCli
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else cardTint(e.category))
+            .then(
+                // Thin edge in the category colour on the left
+                run {
+                    val edge = onTint(categoryColor(e.category))
+                    Modifier.drawBehind { drawRect(edge, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)) }
+                },
+            )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(10.dp),
+            .padding(start = 14.dp, top = 10.dp, end = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
