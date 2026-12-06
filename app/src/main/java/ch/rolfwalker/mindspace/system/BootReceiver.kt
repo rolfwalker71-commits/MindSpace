@@ -8,5 +8,7 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         ScreenshotWatch.schedule(ctx)
+        Reminders.rearm(ctx)
+        DailySummary.schedule(ctx)
     }
 }

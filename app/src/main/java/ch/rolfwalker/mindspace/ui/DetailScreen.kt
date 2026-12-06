@@ -14,6 +14,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import ch.rolfwalker.mindspace.core.CalendarAccess
+import ch.rolfwalker.mindspace.core.REMINDER_DONE
+import ch.rolfwalker.mindspace.core.Reminder
+import ch.rolfwalker.mindspace.core.ReminderSuggestion
+import ch.rolfwalker.mindspace.system.Notifier
+import ch.rolfwalker.mindspace.system.Reminders
+import androidx.compose.ui.Alignment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.Image
@@ -116,7 +122,31 @@ fun DetailScreen(id: String, onBack: () -> Unit) {
             }
             if (entry.tasks.isNotEmpty()) {
                 Section("Aufgaben")
-                entry.tasks.forEach { Block { Text(it) } }
+                entry.tasks.forEach { t ->
+                    Block {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(
+                                checked = t in entry.doneTasks,
+                                onCheckedChange = { on ->
+                                    Store.update(entry.id) { it.copy(doneTasks = if (on) it.doneTasks + t else it.doneTasks - t) }
+                                },
+                            )
+                            Text(t)
+                        }
+                    }
+                }
+            }
+            Section("Erinnerungen")
+            entry.reminderSuggestions.forEach { ReminderSuggestionBlock(entry.id, it) }
+            entry.reminders.forEach { ReminderBlock(entry.id, it) }
+            var addReminder by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { addReminder = true }) { Text("Erinnerung hinzufügen …") }
+            if (addReminder) {
+                ReminderDialog(
+                    initialTitle = entry.title, initialAt = null,
+                    onDismiss = { addReminder = false },
+                    onSave = { title, at -> Reminders.add(ctx, entry.id, title, at); addReminder = false },
+                )
             }
             if (entry.text.isNotBlank()) {
                 Section("Originaltext")
@@ -265,6 +295,99 @@ private fun EventEditDialog(ev: EventSuggestion, conflicts: List<CalendarAccess.
                     if (id != null) onSaved()
                 },
             ) { Text(if (conflicts.isEmpty()) "Anlegen" else "Trotzdem anlegen") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+
+@Composable
+private fun ReminderSuggestionBlock(entryId: String, sug: ReminderSuggestion) {
+    val ctx = LocalContext.current
+    var dialog by remember { mutableStateOf(false) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { dialog = true }
+    val at = CalendarAccess.parseIso(sug.zeit)
+    val uncertain = at == null || sug.confidence < UNCERTAIN_THRESHOLD
+    Block {
+        Text(sug.titel.ifBlank { "Erinnerung" }, fontWeight = FontWeight.Medium)
+        Text(
+            at?.let { "Vorschlag: ${CalendarAccess.format(it)}" } ?: "Vorschlag: Zeitpunkt unbekannt",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (uncertain) Text("Unsicher: bitte Zeitpunkt prüfen", fontSize = 12.sp, color = Amber)
+        Button(onClick = {
+            val perms = Notifier.notificationPermissions()
+            if (!Notifier.canPost(ctx) && perms.isNotEmpty()) permLauncher.launch(perms) else dialog = true
+        }) { Text("Erinnerung einrichten …") }
+    }
+    if (dialog) {
+        ReminderDialog(
+            initialTitle = sug.titel, initialAt = at,
+            onDismiss = { dialog = false },
+            onSave = { title, time ->
+                Reminders.add(ctx, entryId, title, time)
+                Store.update(entryId) { e -> e.copy(reminderSuggestions = e.reminderSuggestions - sug) }
+                dialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun ReminderBlock(entryId: String, r: Reminder) {
+    val ctx = LocalContext.current
+    var move by remember { mutableStateOf(false) }
+    val done = r.state == REMINDER_DONE
+    Block {
+        Text(r.title.ifBlank { "Erinnerung" }, fontWeight = FontWeight.Medium)
+        Text(
+            (if (done) "Erledigt · " else "") + CalendarAccess.format(r.at),
+            fontSize = 13.sp, color = if (done) StatusGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!done) {
+                Button(onClick = { Reminders.markDone(ctx, entryId, r.id) }) { Text("Erledigt") }
+                OutlinedButton(onClick = { move = true }) { Text("Verschieben …") }
+            }
+            OutlinedButton(onClick = { Reminders.remove(ctx, entryId, r.id) }) { Text("Entfernen") }
+        }
+    }
+    if (move) {
+        ReminderDialog(
+            initialTitle = r.title, initialAt = r.at,
+            onDismiss = { move = false },
+            onSave = { _, time -> Reminders.reschedule(ctx, entryId, r.id, time); move = false },
+        )
+    }
+}
+
+/** Always shown before a reminder is set, so an uncertain deadline gets checked first. */
+@Composable
+private fun ReminderDialog(initialTitle: String, initialAt: Long?, onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
+    var title by remember { mutableStateOf(initialTitle) }
+    var time by remember { mutableStateOf(initialAt?.let { CalendarAccess.format(it) } ?: "") }
+    val value = CalendarAccess.parseDisplay(time)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Erinnerung") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Text") }, singleLine = true)
+                OutlinedTextField(
+                    time, { time = it }, label = { Text("Zeitpunkt (dd.MM.yyyy HH:mm)") }, singleLine = true,
+                    isError = value == null,
+                    supportingText = { if (value == null) Text("Bitte Datum und Uhrzeit eintragen") },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { time = CalendarAccess.format(Reminders.plusHour()) }) { Text("+1 Std.") }
+                    OutlinedButton(onClick = { time = CalendarAccess.format(Reminders.tomorrowMorning()) }) { Text("Morgen 09:00") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = value != null && value > System.currentTimeMillis() && title.isNotBlank(), onClick = { onSave(title.trim(), value!!) }) {
+                Text("Speichern")
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )

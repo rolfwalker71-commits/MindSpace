@@ -82,6 +82,10 @@ object CalendarAccess {
         return all.firstOrNull { it.writable }?.id
     }
 
+    /** Events (incl. recurring instances) in the selected calendars between two instants. */
+    fun eventsBetween(ctx: Context, from: Long, to: Long): List<Found> =
+        if (!hasPermission(ctx)) emptyList() else instances(ctx, from, to, calendars(ctx))
+
     private fun instances(ctx: Context, from: Long, to: Long, all: List<CalendarInfo>): List<Found> {
         val ids = readIds(ctx, all)
         if (ids.isEmpty()) return emptyList()

@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Checkbox
 import ch.rolfwalker.mindspace.core.CalendarAccess
+import ch.rolfwalker.mindspace.system.DailySummary
+import ch.rolfwalker.mindspace.system.Notifier
+import ch.rolfwalker.mindspace.system.Reminders
 import ch.rolfwalker.mindspace.system.ScreenshotWatch
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,6 +77,7 @@ fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit) {
                 }
             }
             CaptureSection()
+            ReminderSection()
             CalendarSection(onDuplicates)
         }
     }
@@ -107,6 +111,53 @@ private fun CaptureSection() {
             if (want) launcher.launch(ScreenshotWatch.permissions())
             else { ScreenshotWatch.disable(ctx); on = false }
         })
+    }
+}
+
+@Composable
+private fun ReminderSection() {
+    val ctx = LocalContext.current
+    var daily by remember { mutableStateOf(Settings.dailyEnabled(ctx)) }
+    var minutes by remember { mutableStateOf(Settings.dailyMinutes(ctx)) }
+    var exact by remember { mutableStateOf(Reminders.canScheduleExact(ctx)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        daily = Notifier.canPost(ctx)
+        Settings.setDailyEnabled(ctx, daily)
+        DailySummary.schedule(ctx)
+    }
+    Text("Erinnerungen und Tagesübersicht", fontWeight = FontWeight.Medium)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Tägliche Zusammenfassung")
+            Text(
+                "Termine des Tages, fällige Erinnerungen, offene Aufgaben und neue Einträge, lokal berechnet. Es geht nichts an die KI.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Switch(checked = daily, onCheckedChange = { want ->
+            if (want && !Notifier.canPost(ctx)) launcher.launch(Notifier.notificationPermissions())
+            else { daily = want; Settings.setDailyEnabled(ctx, want); DailySummary.schedule(ctx) }
+        })
+    }
+    if (daily) {
+        androidx.compose.material3.OutlinedButton(onClick = {
+            android.app.TimePickerDialog(ctx, { _, h, m ->
+                minutes = h * 60 + m
+                Settings.setDailyMinutes(ctx, minutes)
+                DailySummary.schedule(ctx)
+            }, minutes / 60, minutes % 60, true).show()
+        }) { Text("Uhrzeit: %02d:%02d".format(minutes / 60, minutes % 60)) }
+    }
+    if (!exact) {
+        Text(
+            "Erinnerungen kommen ohne \"Wecker und Erinnerungen\"-Recht mit einigen Minuten Abweichung.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        androidx.compose.material3.OutlinedButton(onClick = {
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                android.net.Uri.parse("package:" + ctx.packageName)))
+            exact = Reminders.canScheduleExact(ctx)
+        }) { Text("Genaue Erinnerungen erlauben") }
     }
 }
 

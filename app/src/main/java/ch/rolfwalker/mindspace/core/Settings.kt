@@ -48,4 +48,13 @@ object Settings {
     fun lastShot(ctx: Context): Long = p(ctx).getLong("shot_last", 0L)
 
     fun setLastShot(ctx: Context, secs: Long) = p(ctx).edit().putLong("shot_last", secs).apply()
+
+    fun dailyEnabled(ctx: Context): Boolean = p(ctx).getBoolean("daily_on", false)
+
+    fun setDailyEnabled(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("daily_on", on).apply()
+
+    /** Time of the daily summary as minutes since midnight (default 07:30). */
+    fun dailyMinutes(ctx: Context): Int = p(ctx).getInt("daily_min", 7 * 60 + 30)
+
+    fun setDailyMinutes(ctx: Context, m: Int) = p(ctx).edit().putInt("daily_min", m).apply()
 }

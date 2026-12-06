@@ -21,6 +21,26 @@ data class EventSuggestion(
     val confidence: Double = 0.0,
 )
 
+/** A deadline/point in time the AI found ("bis Freitag zahlen"). Only a suggestion until the user sets it up. */
+@Serializable
+data class ReminderSuggestion(
+    val titel: String = "",
+    val zeit: String? = null,
+    val confidence: Double = 0.0,
+)
+
+const val REMINDER_SCHEDULED = "scheduled"
+const val REMINDER_DONE = "done"
+
+/** A reminder the user confirmed. [at] is epoch millis. */
+@Serializable
+data class Reminder(
+    val id: String,
+    val title: String,
+    val at: Long,
+    val state: String = REMINDER_SCHEDULED,
+)
+
 /** JSON schema the AI must answer with. */
 @Serializable
 data class AnalysisResult(
@@ -30,6 +50,7 @@ data class AnalysisResult(
     val tags: List<String> = emptyList(),
     val termine: List<EventSuggestion> = emptyList(),
     val aufgaben: List<String> = emptyList(),
+    val erinnerungen: List<ReminderSuggestion> = emptyList(),
 )
 
 @Serializable
@@ -44,6 +65,9 @@ data class Entry(
     val tags: List<String> = emptyList(),
     val events: List<EventSuggestion> = emptyList(),
     val tasks: List<String> = emptyList(),
+    val doneTasks: List<String> = emptyList(),
+    val reminderSuggestions: List<ReminderSuggestion> = emptyList(),
+    val reminders: List<Reminder> = emptyList(),
     val status: String = STATUS_PENDING,
     val error: String? = null,
 )

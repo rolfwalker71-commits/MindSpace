@@ -51,6 +51,7 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                     tags = r.tags,
                     events = r.termine,
                     tasks = r.aufgaben,
+                    reminderSuggestions = r.erinnerungen,
                     status = STATUS_DONE,
                     error = null,
                 )

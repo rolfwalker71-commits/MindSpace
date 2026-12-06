@@ -65,7 +65,7 @@ private val dateFmt = SimpleDateFormat("dd.MM.yyyy", Locale.GERMAN)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onToday: () -> Unit) {
     val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
@@ -120,7 +120,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
                     singleLine = true,
                 )
             }
-            item { InfoCards(all) }
+            item { InfoCards(all, onToday) }
             if (shown.isEmpty()) {
                 item {
                     Text(
@@ -167,18 +167,18 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun InfoCards(entries: List<Entry>) {
+private fun InfoCards(entries: List<Entry>, onToday: () -> Unit) {
     val start = remember { java.util.Calendar.getInstance().apply {
         set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
         set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
     }.timeInMillis }
     val today = entries.count { it.createdAt >= start }
-    val tasks = entries.sumOf { it.tasks.size }
+    val tasks = entries.sumOf { e -> e.tasks.count { it !in e.doneTasks } }
     val events = entries.sumOf { it.events.size }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            InfoCard(R.drawable.info_heute, Purple, "Heute", "$today neu, $tasks Aufgaben", Modifier.weight(1f))
+            InfoCard(R.drawable.info_heute, Purple, "Heute", "$today neu, $tasks offene Aufgaben", Modifier.weight(1f).clickable(onClick = onToday))
             InfoCard(R.drawable.info_tipp, Teal, "Tipp", "Teilen genügt, den Rest macht die KI", Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
