@@ -6,7 +6,29 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import ch.rolfwalker.mindspace.core.Store
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,11 +70,22 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Width from which list and detail are shown side by side (tablets, unfolded foldables). */
+private const val WIDE_DP = 720
+/** Single-pane screens (settings, today, ...) don't stretch across a tablet. */
+private val CONTENT_MAX = 720.dp
+
 @Composable
 private fun App(request: Pair<String, String>?, consumed: () -> Unit) {
     var screen by rememberSaveable { mutableStateOf("home") }
     var openId by rememberSaveable { mutableStateOf("") }
     var back by rememberSaveable { mutableStateOf("home") }
+    var dupBack by rememberSaveable { mutableStateOf("settings") }
+
+    val cfg = LocalConfiguration.current
+    val wide = cfg.screenWidthDp >= WIDE_DP && cfg.screenHeightDp >= 480
+    // On a wide window the detail view lives in the right pane of the home screen.
+    val current = if (wide && screen == "detail") "home" else screen
 
     LaunchedEffect(request) {
         request?.let { (s, id) ->
@@ -60,17 +93,52 @@ private fun App(request: Pair<String, String>?, consumed: () -> Unit) {
             consumed()
         }
     }
-    BackHandler(enabled = screen != "home") { screen = if (screen == "duplicates") "settings" else back }
+    BackHandler(enabled = current != "home") { screen = if (screen == "duplicates") dupBack else back }
 
-    when (screen) {
-        "detail" -> DetailScreen(id = openId, onBack = { screen = back })
-        "settings" -> SettingsScreen(onBack = { screen = "home" }, onDuplicates = { screen = "duplicates" })
-        "duplicates" -> DuplicatesScreen(onBack = { screen = "settings" })
-        "today" -> TodayScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "today"; screen = "detail" })
-        else -> HomeScreen(
-            onOpen = { openId = it; back = "home"; screen = "detail" },
-            onSettings = { screen = "settings" },
-            onToday = { screen = "today" },
-        )
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        when (current) {
+            "detail" -> DetailScreen(id = openId, onBack = { screen = back })
+            "settings" -> Centered { SettingsScreen(onBack = { screen = "home" }, onDuplicates = { dupBack = "settings"; screen = "duplicates" }) }
+            "duplicates" -> Centered { DuplicatesScreen(onBack = { screen = dupBack }) }
+            "today" -> Centered { TodayScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "today"; screen = "detail" }) }
+            else -> {
+                val home: @Composable () -> Unit = {
+                    HomeScreen(
+                        onOpen = { openId = it; back = "home"; screen = if (wide) "home" else "detail" },
+                        onSettings = { screen = "settings" },
+                        onToday = { screen = "today" },
+                        onDuplicates = { dupBack = "home"; screen = "duplicates" },
+                        selectedId = if (wide) openId.ifBlank { null } else null,
+                    )
+                }
+                if (!wide) home() else Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(380.dp).fillMaxHeight()) { home() }
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        if (openId.isBlank() || Store.entries.none { it.id == openId }) {
+                            NoSelection()
+                        } else {
+                            Centered { DetailScreen(id = openId, onBack = { openId = "" }, showBack = false) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Centered(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = CONTENT_MAX).fillMaxHeight()) { content() }
+    }
+}
+
+@Composable
+private fun NoSelection() {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(painterResource(R.drawable.ic_mindspace_logo), contentDescription = null, modifier = Modifier.size(72.dp), alpha = 0.5f)
+        Spacer(Modifier.height(12.dp))
+        Text("Eintrag wählen", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

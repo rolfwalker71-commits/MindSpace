@@ -63,6 +63,16 @@ fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit) {
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Text("Darstellung", fontWeight = FontWeight.Medium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("system" to "System", "light" to "Hell", "dark" to "Dunkel").forEach { (key, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = ThemeState.mode == key,
+                        onClick = { ThemeState.mode = key; Settings.setThemeMode(ctx, key) },
+                        label = { Text(label) },
+                    )
+                }
+            }
             Text("KI-Anbieter", fontWeight = FontWeight.Medium)
             Text(
                 "Screenshots und Texte werden zur Analyse an den gewählten Anbieter gesendet. " +

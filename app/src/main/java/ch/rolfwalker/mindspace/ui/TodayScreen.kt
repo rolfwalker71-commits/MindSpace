@@ -56,6 +56,7 @@ fun TodayScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Banner(ch.rolfwalker.mindspace.R.drawable.info_heute)
             if (t == null) { Text("Lädt …"); return@Column }
             if (t.isEmpty) Text("Heute ist nichts offen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 

@@ -81,4 +81,9 @@ object Settings {
     fun freeMinutes(ctx: Context): Int = p(ctx).getInt("free_min", 30)
 
     fun setFreeMinutes(ctx: Context, m: Int) = p(ctx).edit().putInt("free_min", m).apply()
+
+    /** "system" (default), "light" or "dark". */
+    fun themeMode(ctx: Context): String = p(ctx).getString("theme", "system") ?: "system"
+
+    fun setThemeMode(ctx: Context, mode: String) = p(ctx).edit().putString("theme", mode).apply()
 }

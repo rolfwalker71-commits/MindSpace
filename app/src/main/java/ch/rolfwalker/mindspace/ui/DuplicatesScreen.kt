@@ -110,6 +110,7 @@ fun DuplicatesScreen(onBack: () -> Unit) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item { Banner(ch.rolfwalker.mindspace.R.drawable.info_kalender) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(

@@ -1,6 +1,5 @@
 package ch.rolfwalker.mindspace.ui
 
-import androidx.annotation.DrawableRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -15,18 +14,26 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,17 +53,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ch.rolfwalker.mindspace.R
+import ch.rolfwalker.mindspace.core.CalendarAccess
 import ch.rolfwalker.mindspace.core.Capture
 import ch.rolfwalker.mindspace.core.Entry
 import ch.rolfwalker.mindspace.core.STATUS_FAILED
 import ch.rolfwalker.mindspace.core.STATUS_PENDING
 import ch.rolfwalker.mindspace.core.Store
+import ch.rolfwalker.mindspace.core.UNCERTAIN_THRESHOLD
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,18 +75,44 @@ private val dateFmt = SimpleDateFormat("dd.MM.yyyy", Locale.GERMAN)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onToday: () -> Unit) {
+fun HomeScreen(
+    onOpen: (String) -> Unit,
+    onSettings: () -> Unit,
+    onToday: () -> Unit,
+    onDuplicates: () -> Unit,
+    selectedId: String? = null,
+) {
     val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("Alle") }
     var showAdd by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
 
     val all = Store.entries.toList()
-    val q = query.trim().lowercase()
-    val shown = if (q.isEmpty()) all else all.filter { e ->
-        e.title.lowercase().contains(q) || e.summary.lowercase().contains(q) ||
-            e.text.lowercase().contains(q) || e.tags.any { it.lowercase().contains(q) }
+    val dayStart = remember {
+        java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
     }
+    val q = query.trim().lowercase()
+    val filters = listOf("Alle", "Heute", "Mit Termin", "Unsicher") + all.map { it.category }.distinct().sorted()
+    val shown = all.filter { e ->
+        val matchesQuery = q.isEmpty() || e.title.lowercase().contains(q) || e.summary.lowercase().contains(q) ||
+            e.text.lowercase().contains(q) || e.tags.any { it.lowercase().contains(q) }
+        val matchesFilter = when (filter) {
+            "Alle" -> true
+            "Heute" -> e.createdAt >= dayStart
+            "Mit Termin" -> e.events.isNotEmpty()
+            "Unsicher" -> e.events.any { it.confidence < UNCERTAIN_THRESHOLD || it.start == null }
+            else -> e.category == filter
+        }
+        matchesQuery && matchesFilter
+    }
+    val openTasks = all.sumOf { e -> e.tasks.count { it !in e.doneTasks } }
+    val todayCount = all.count { it.createdAt >= dayStart }
+    val eventCount = all.sumOf { it.events.size }
+    val calOk = CalendarAccess.hasPermission(ctx)
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -107,7 +143,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onToday: () -> 
     ) { pad ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(pad),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
@@ -118,19 +154,29 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onToday: () -> 
                     placeholder = { Text("Suchen") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                 )
             }
-            item { InfoCards(all, onToday) }
-            if (shown.isEmpty()) {
-                item {
-                    Text(
-                        if (all.isEmpty()) "Noch nichts abgelegt. Teile einen Screenshot oder tippe auf +." else "Keine Treffer.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(8.dp),
-                    )
+            item {
+                // Equal-size areas in one scrollable row: more areas (Belege, Sammlungen, Fragen) just add tiles.
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
+                    item { AreaTile(Icons.Default.Today, Purple, "Heute", "$todayCount neu · $openTasks offen", onToday) }
+                    item { AreaTile(Icons.Default.Event, Coral, "Termine", "$eventCount erkannt") { filter = "Mit Termin" } }
+                    item { AreaTile(Icons.Default.CalendarMonth, Blue, "Kalender", if (calOk) "Abgleich aktiv" else "Zugriff erlauben", onSettings) }
+                    item { AreaTile(Icons.Default.ContentCopy, Teal, "Dubletten", "Bereinigen", onDuplicates) }
                 }
             }
-            items(shown, key = { it.id }) { e -> EntryRow(e, onClick = { onOpen(e.id) }) }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(filters) { f ->
+                        FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f) })
+                    }
+                }
+            }
+            if (shown.isEmpty()) {
+                item { EmptyState(firstUse = all.isEmpty()) }
+            }
+            items(shown, key = { it.id }) { e -> EntryRow(e, selected = e.id == selectedId, onClick = { onOpen(e.id) }) }
         }
     }
 
@@ -167,59 +213,65 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onToday: () -> 
 }
 
 @Composable
-private fun InfoCards(entries: List<Entry>, onToday: () -> Unit) {
-    val start = remember { java.util.Calendar.getInstance().apply {
-        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-    }.timeInMillis }
-    val today = entries.count { it.createdAt >= start }
-    val tasks = entries.sumOf { e -> e.tasks.count { it !in e.doneTasks } }
-    val events = entries.sumOf { it.events.size }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            InfoCard(R.drawable.info_heute, Purple, "Heute", "$today neu, $tasks offene Aufgaben", Modifier.weight(1f).clickable(onClick = onToday))
-            InfoCard(R.drawable.info_tipp, Teal, "Tipp", "Teilen genügt, den Rest macht die KI", Modifier.weight(1f))
+private fun AreaTile(icon: ImageVector, color: Color, label: String, value: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .size(width = 118.dp, height = 96.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(tintOf(color)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = onTint(color), modifier = Modifier.size(18.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            InfoCard(R.drawable.info_faellig, Coral, "Erkannte Termine", "$events Vorschläge", Modifier.weight(1f))
-            InfoCard(R.drawable.info_kalender, Blue, "Kalender", if (ch.rolfwalker.mindspace.core.CalendarAccess.hasPermission(androidx.compose.ui.platform.LocalContext.current)) "Abgleich aktiv" else "Zugriff in den Einstellungen erlauben", Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun InfoCard(@DrawableRes img: Int, color: Color, label: String, value: String, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(color)) {
-        Image(
-            painterResource(img),
-            contentDescription = null,
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-            contentScale = ContentScale.Crop,
-        )
-        Column(Modifier.padding(10.dp)) {
-            Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
-            Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Column {
+            Text(label, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)
+            Text(value, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }
 
 @Composable
-private fun EntryRow(e: Entry, onClick: () -> Unit) {
+private fun EmptyState(firstUse: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (firstUse) {
+            Image(
+                painterResource(R.drawable.info_tipp),
+                contentDescription = null,
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text("Noch nichts abgelegt", fontWeight = FontWeight.Medium)
+            Text(
+                "Teile einen Screenshot mit Mind Space oder tippe auf +. Den Rest erledigt die KI.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+            )
+        } else {
+            Text("Keine Treffer", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(categoryColor(e.category)),
+            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(tintOf(categoryColor(e.category))),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(categoryIcon(e.category), contentDescription = null, tint = Color.White)
+            Icon(categoryIcon(e.category), contentDescription = null, tint = onTint(categoryColor(e.category)))
         }
         Column(Modifier.weight(1f)) {
             val title = e.title.ifBlank { e.text.lineSequence().firstOrNull().orEmpty().ifBlank { "Screenshot" } }

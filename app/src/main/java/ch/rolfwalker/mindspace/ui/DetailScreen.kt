@@ -67,7 +67,7 @@ import ch.rolfwalker.mindspace.core.UNCERTAIN_THRESHOLD
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(id: String, onBack: () -> Unit) {
+fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true) {
     val ctx = LocalContext.current
     val entry = Store.entries.firstOrNull { it.id == id }
     LaunchedEffect(entry == null) { if (entry == null) onBack() }
@@ -84,7 +84,7 @@ fun DetailScreen(id: String, onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(entry.category) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") }
+                    if (showBack) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") }
                 },
             )
         },
@@ -209,8 +209,8 @@ private fun EventBlock(entryId: String, ev: EventSuggestion) {
         Text(ev.titel.ifBlank { "Termin" }, fontWeight = FontWeight.Medium)
         Text(
             listOfNotNull(
-                ev.start?.let { "Start: ${it.replace('T', ' ').take(16)}" } ?: "Start: unbekannt",
-                ev.ende?.let { "Ende: ${it.replace('T', ' ').take(16)}" },
+                ev.start?.let { "Start: " + (CalendarAccess.parseIso(it)?.let { ms -> CalendarAccess.format(ms) } ?: it) } ?: "Start: unbekannt",
+                ev.ende?.let { "Ende: " + (CalendarAccess.parseIso(it)?.let { ms -> CalendarAccess.format(ms) } ?: it) },
                 ev.ort,
             ).joinToString(" · "),
             fontSize = 13.sp,
