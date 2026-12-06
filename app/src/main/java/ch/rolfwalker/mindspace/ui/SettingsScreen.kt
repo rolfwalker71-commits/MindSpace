@@ -122,6 +122,18 @@ private fun CaptureSection() {
             else { ScreenshotWatch.disable(ctx); on = false }
         })
     }
+    var delAudio by remember { mutableStateOf(Settings.deleteAudio(ctx)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Sprachaufnahme nach der Umwandlung löschen")
+            Text(
+                "Die Audiodatei wird gelöscht, sobald der Text vorliegt. Sprachnotizen brauchen Gemini oder OpenAI als Anbieter.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Switch(checked = delAudio, onCheckedChange = { delAudio = it; Settings.setDeleteAudio(ctx, it) })
+    }
 }
 
 @Composable

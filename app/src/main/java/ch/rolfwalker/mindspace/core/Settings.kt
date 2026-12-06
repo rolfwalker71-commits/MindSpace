@@ -86,4 +86,9 @@ object Settings {
     fun themeMode(ctx: Context): String = p(ctx).getString("theme", "system") ?: "system"
 
     fun setThemeMode(ctx: Context, mode: String) = p(ctx).edit().putString("theme", mode).apply()
+
+    /** Delete the audio file once it has been transcribed (default on). */
+    fun deleteAudio(ctx: Context): Boolean = p(ctx).getBoolean("delete_audio", true)
+
+    fun setDeleteAudio(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("delete_audio", on).apply()
 }

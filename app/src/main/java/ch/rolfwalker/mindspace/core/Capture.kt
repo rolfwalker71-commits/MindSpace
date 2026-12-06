@@ -20,6 +20,19 @@ object Capture {
         return id
     }
 
+    /** Stores a recorded voice note (moved into files/audio) and queues transcription + analysis. */
+    fun addVoice(ctx: Context, recording: File): String? {
+        if (!recording.exists() || recording.length() == 0L) return null
+        val id = UUID.randomUUID().toString().uppercase()
+        val dir = File(ctx.filesDir, "audio").apply { mkdirs() }
+        val name = "$id.m4a"
+        recording.copyTo(File(dir, name), overwrite = true)
+        recording.delete()
+        Store.add(Entry(id = id, createdAt = System.currentTimeMillis(), audioFile = name))
+        Analysis.enqueue(ctx, id)
+        return id
+    }
+
     /** Copies the image into app storage, scaled to max 1600 px as JPEG. The original stays untouched. */
     private fun saveImage(ctx: Context, uri: Uri, id: String): String? {
         val bmp = runCatching {

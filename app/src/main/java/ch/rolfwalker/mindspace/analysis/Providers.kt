@@ -18,6 +18,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -51,6 +52,10 @@ Regeln:
 interface Provider {
     val key: String
     suspend fun analyze(text: String, image: ByteArray?, now: ZonedDateTime): AnalysisResult
+
+    /** Speech to text for voice notes. Providers without audio input say so. */
+    suspend fun transcribe(audio: ByteArray, mime: String): String =
+        throw IllegalStateException("Dieser Anbieter kann keine Sprachnotizen umwandeln. Bitte Gemini oder OpenAI wählen.")
 }
 
 private val client = OkHttpClient.Builder()
@@ -112,6 +117,32 @@ class GeminiProvider(override val key: String, private val model: String) : Prov
             .jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
         return parseResult(out)
     }
+    override suspend fun transcribe(audio: ByteArray, mime: String): String {
+        val body = buildJsonObject {
+            putJsonArray("contents") {
+                addJsonObject {
+                    putJsonArray("parts") {
+                        addJsonObject {
+                            put("text", "Transkribiere diese Sprachaufnahme wörtlich in der gesprochenen Sprache. Gib ausschliesslich den Text zurück, ohne Kommentar.")
+                        }
+                        addJsonObject {
+                            putJsonObject("inline_data") {
+                                put("mime_type", mime)
+                                put("data", b64(audio))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val resp = post(
+            "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+            mapOf("x-goog-api-key" to key),
+            body,
+        )
+        return resp["candidates"]!!.jsonArray[0].jsonObject["content"]!!.jsonObject["parts"]!!
+            .jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+    }
 }
 
 class OpenAiProvider(override val key: String, private val model: String) : Provider {
@@ -143,6 +174,19 @@ class OpenAiProvider(override val key: String, private val model: String) : Prov
         )
         val out = resp["choices"]!!.jsonArray[0].jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content
         return parseResult(out)
+    }
+    override suspend fun transcribe(audio: ByteArray, mime: String): String = withContext(Dispatchers.IO) {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("model", "gpt-4o-mini-transcribe")
+            .addFormDataPart("file", "audio.m4a", audio.toRequestBody(mime.toMediaType()))
+            .build()
+        val req = Request.Builder().url("https://api.openai.com/v1/audio/transcriptions")
+            .header("Authorization", "Bearer $key").post(body).build()
+        client.newCall(req).execute().use { resp ->
+            val s = resp.body.string()
+            if (!resp.isSuccessful) throw ApiException(resp.code, s.take(300))
+            parser.parseToJsonElement(s).jsonObject["text"]!!.jsonPrimitive.content
+        }
     }
 }
 

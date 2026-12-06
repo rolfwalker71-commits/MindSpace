@@ -66,7 +66,7 @@ object ThemeState {
     var mode by mutableStateOf("system")
 }
 
-private val LightScheme = lightColorScheme(
+internal val LightScheme = lightColorScheme(
     primary = Purple, onPrimary = Color.White,
     primaryContainer = Color(0xFFE6E3FA), onPrimaryContainer = Color(0xFF26216B),
     secondary = Teal, onSecondary = Color.White,
@@ -78,7 +78,7 @@ private val LightScheme = lightColorScheme(
     error = Color(0xFFB3261E),
 )
 
-private val DarkScheme = darkColorScheme(
+internal val DarkScheme = darkColorScheme(
     primary = Color(0xFFC3BDF7), onPrimary = Color(0xFF2B2575),
     primaryContainer = Color(0xFF3D3794), onPrimaryContainer = Color(0xFFE6E3FA),
     secondary = Color(0xFF7FD9B9), onSecondary = Color(0xFF00382A),

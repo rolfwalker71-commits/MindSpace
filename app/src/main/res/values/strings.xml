@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Mind Space</string>
     <string name="share_label">In Mind Space ablegen</string>
+    <string name="widget_description">Notiz, Foto, Sprachnotiz und Zwischenablage mit einem Tipp ablegen</string>
 </resources>

@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import ch.rolfwalker.mindspace.core.STATUS_DONE
+import ch.rolfwalker.mindspace.core.Settings
 import ch.rolfwalker.mindspace.core.STATUS_FAILED
 import ch.rolfwalker.mindspace.core.STATUS_PENDING
 import ch.rolfwalker.mindspace.core.Store
@@ -42,7 +43,16 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 ?.let { Store.imageFile(it) }
                 ?.takeIf { it.exists() }
                 ?.readBytes()
-            val r = provider.analyze(entry.text, image, ZonedDateTime.now(ZoneId.of("Europe/Zurich")))
+            var text = entry.text
+            val audio = entry.audioFile?.let { Store.audioFile(it) }?.takeIf { it.exists() }
+            if (audio != null && text.isBlank()) {
+                text = provider.transcribe(audio.readBytes(), "audio/mp4").trim()
+                val del = Settings.deleteAudio(applicationContext)
+                Store.update(id) { it.copy(text = text, audioFile = if (del) null else it.audioFile) }
+                if (del) audio.delete()
+            }
+            check(text.isNotBlank() || image != null) { "Keine Sprache erkannt" }
+            val r = provider.analyze(text, image, ZonedDateTime.now(ZoneId.of("Europe/Zurich")))
             Store.update(id) {
                 it.copy(
                     title = r.titel,

@@ -69,6 +69,8 @@ data class Entry(
     val createdAt: Long,
     val text: String = "",
     val imageFile: String? = null,
+    /** Voice note recorded in the app; removed after transcription unless the setting says otherwise. */
+    val audioFile: String? = null,
     val title: String = "",
     val summary: String = "",
     val category: String = "Sonstiges",

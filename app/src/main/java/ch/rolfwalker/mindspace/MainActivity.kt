@@ -47,9 +47,12 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN = "open"
         /** Screen to open (from the daily summary notification). */
         const val EXTRA_SCREEN = "screen"
+        /** Capture action from widget or quick tile: note, photo, voice, clipboard. */
+        const val EXTRA_ACTION = "capture"
     }
 
     private var request by mutableStateOf<Pair<String, String>?>(null)
+    private var action by mutableStateOf<String?>(null)
 
     private fun parse(i: Intent?): Pair<String, String>? {
         val id = i?.getStringExtra(EXTRA_OPEN)
@@ -61,12 +64,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         request = parse(intent)
-        setContent { MindSpaceTheme { App(request) { request = null } } }
+        if (savedInstanceState == null) action = intent.getStringExtra(EXTRA_ACTION)
+        setContent { MindSpaceTheme { App(request, action, { request = null }, { action = null }) } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         request = parse(intent)
+        intent.getStringExtra(EXTRA_ACTION)?.let { action = it }
     }
 }
 
@@ -76,7 +81,7 @@ private const val WIDE_DP = 720
 private val CONTENT_MAX = 720.dp
 
 @Composable
-private fun App(request: Pair<String, String>?, consumed: () -> Unit) {
+private fun App(request: Pair<String, String>?, action: String?, consumed: () -> Unit, actionDone: () -> Unit) {
     var screen by rememberSaveable { mutableStateOf("home") }
     var openId by rememberSaveable { mutableStateOf("") }
     var back by rememberSaveable { mutableStateOf("home") }
@@ -93,6 +98,7 @@ private fun App(request: Pair<String, String>?, consumed: () -> Unit) {
             consumed()
         }
     }
+    LaunchedEffect(action) { if (action != null) screen = "home" }
     BackHandler(enabled = current != "home") { screen = if (screen == "duplicates") dupBack else back }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -109,6 +115,8 @@ private fun App(request: Pair<String, String>?, consumed: () -> Unit) {
                         onToday = { screen = "today" },
                         onDuplicates = { dupBack = "home"; screen = "duplicates" },
                         selectedId = if (wide) openId.ifBlank { null } else null,
+                        startAction = action,
+                        onActionDone = actionDone,
                     )
                 }
                 if (!wide) home() else Row(Modifier.fillMaxSize()) {

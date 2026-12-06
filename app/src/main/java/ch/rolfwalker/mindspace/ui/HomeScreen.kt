@@ -24,6 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Event
@@ -33,6 +38,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -44,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +75,11 @@ import ch.rolfwalker.mindspace.core.STATUS_FAILED
 import ch.rolfwalker.mindspace.core.STATUS_PENDING
 import ch.rolfwalker.mindspace.core.Store
 import ch.rolfwalker.mindspace.core.UNCERTAIN_THRESHOLD
+import android.content.ClipboardManager
+import android.net.Uri
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,6 +94,8 @@ fun HomeScreen(
     onToday: () -> Unit,
     onDuplicates: () -> Unit,
     selectedId: String? = null,
+    startAction: String? = null,
+    onActionDone: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
@@ -114,12 +129,43 @@ fun HomeScreen(
     val eventCount = all.sumOf { it.events.size }
     val calOk = CalendarAccess.hasPermission(ctx)
 
+    var menu by remember { mutableStateOf(false) }
+    var showVoice by remember { mutableStateOf(false) }
+    var showClip by remember { mutableStateOf(false) }
+    var camFile by remember { mutableStateOf<File?>(null) }
+    var camUri by remember { mutableStateOf<Uri?>(null) }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            Capture.add(ctx, note, uri)
-            note = ""
-            showAdd = false
+        if (uri != null) Capture.add(ctx, "", uri)
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) camUri?.let { Capture.add(ctx, "", it) }
+        camFile?.delete()
+    }
+    fun takePhoto() {
+        val f = File(File(ctx.cacheDir, "photos").apply { mkdirs() }, "${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
+        camFile = f
+        camUri = uri
+        camera.launch(uri)
+    }
+    // Only called from an explicit tap, never in the background.
+    fun pasteClipboard() {
+        val clip = ctx.getSystemService(ClipboardManager::class.java)?.primaryClip
+        val item = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+        val imageUri = item?.uri?.takeIf { clip.description.hasMimeType("image/*") }
+        val text = if (imageUri == null) item?.coerceToText(ctx)?.toString().orEmpty() else ""
+        val id = Capture.add(ctx, text, imageUri)
+        Toast.makeText(ctx, if (id != null) "Aus der Zwischenablage abgelegt" else "Die Zwischenablage ist leer", Toast.LENGTH_SHORT).show()
+    }
+    LaunchedEffect(startAction) {
+        when (startAction) {
+            "note" -> showAdd = true
+            "photo" -> takePhoto()
+            "voice" -> showVoice = true
+            "clipboard" -> showClip = true
         }
+        if (startAction != null) onActionDone()
     }
 
     Scaffold(
@@ -138,7 +184,21 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, contentDescription = "Neu") }
+            Box {
+                FloatingActionButton(onClick = { menu = true }) { Icon(Icons.Default.Add, contentDescription = "Neu") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Notiz") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
+                        onClick = { menu = false; showAdd = true })
+                    DropdownMenuItem(text = { Text("Foto aufnehmen") }, leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
+                        onClick = { menu = false; takePhoto() })
+                    DropdownMenuItem(text = { Text("Bild wählen") }, leadingIcon = { Icon(Icons.Default.Image, null) },
+                        onClick = { menu = false; picker.launch("image/*") })
+                    DropdownMenuItem(text = { Text("Sprachnotiz") }, leadingIcon = { Icon(Icons.Default.Mic, null) },
+                        onClick = { menu = false; showVoice = true })
+                    DropdownMenuItem(text = { Text("Aus Zwischenablage") }, leadingIcon = { Icon(Icons.Default.ContentPaste, null) },
+                        onClick = { menu = false; pasteClipboard() })
+                }
+            }
         },
     ) { pad ->
         LazyColumn(
@@ -202,12 +262,17 @@ fun HomeScreen(
                     }
                 }) { Text("Speichern") }
             },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { picker.launch("image/*") }) { Text("Bild wählen") }
-                    TextButton(onClick = { showAdd = false }) { Text("Abbrechen") }
-                }
-            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Abbrechen") } },
+        )
+    }
+    if (showVoice) VoiceDialog(onClose = { showVoice = false })
+    if (showClip) {
+        AlertDialog(
+            onDismissRequest = { showClip = false },
+            title = { Text("Zwischenablage ablegen") },
+            text = { Text("Der aktuelle Inhalt der Zwischenablage wird als neuer Eintrag abgelegt.") },
+            confirmButton = { TextButton(onClick = { showClip = false; pasteClipboard() }) { Text("Ablegen") } },
+            dismissButton = { TextButton(onClick = { showClip = false }) { Text("Abbrechen") } },
         )
     }
 }
@@ -274,7 +339,7 @@ private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit) {
             Icon(categoryIcon(e.category), contentDescription = null, tint = onTint(categoryColor(e.category)))
         }
         Column(Modifier.weight(1f)) {
-            val title = e.title.ifBlank { e.text.lineSequence().firstOrNull().orEmpty().ifBlank { "Screenshot" } }
+            val title = e.title.ifBlank { e.text.lineSequence().firstOrNull().orEmpty().ifBlank { if (e.audioFile != null) "Sprachnotiz" else "Screenshot" } }
             Text(title, fontWeight = FontWeight.Medium, maxLines = 2)
             Text(
                 "${e.category} · ${dateFmt.format(Date(e.createdAt))}",

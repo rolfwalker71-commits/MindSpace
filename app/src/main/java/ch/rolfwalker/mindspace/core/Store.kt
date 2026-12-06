@@ -13,6 +13,9 @@ object Store {
 
     val entries = mutableStateListOf<Entry>()
 
+    /** Called after every save (the app uses it to refresh the home-screen widget). */
+    var onChange: (() -> Unit)? = null
+
     fun init(context: Context) {
         dir = context.filesDir
         val f = File(dir, "data.json")
@@ -24,6 +27,8 @@ object Store {
     fun get(id: String): Entry? = entries.firstOrNull { it.id == id }
 
     fun imageFile(name: String): File = File(File(dir, "images"), name)
+
+    fun audioFile(name: String): File = File(File(dir, "audio"), name)
 
     @Synchronized
     fun add(e: Entry) {
@@ -44,6 +49,7 @@ object Store {
     fun remove(id: String) {
         val e = get(id) ?: return
         e.imageFile?.let { imageFile(it).delete() }
+        e.audioFile?.let { audioFile(it).delete() }
         entries.removeAll { it.id == id }
         save()
     }
@@ -52,5 +58,6 @@ object Store {
         val tmp = File(dir, "data.json.tmp")
         tmp.writeText(json.encodeToString(entries.toList()))
         tmp.renameTo(File(dir, "data.json"))
+        onChange?.invoke()
     }
 }
