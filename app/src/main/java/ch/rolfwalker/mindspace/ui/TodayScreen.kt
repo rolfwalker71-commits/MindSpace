@@ -61,7 +61,14 @@ fun TodayScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
 
             if (t.events.isNotEmpty()) {
                 Head("Termine heute")
-                t.events.forEach { Row2("${CalendarAccess.format(it.start).takeLast(5)}  ${it.title}", it.calendar, null) }
+                t.events.forEach { ev ->
+                    val docs = ch.rolfwalker.mindspace.core.Store.entries.filter { e ->
+                        e.linkedEvents.any { l -> l.eventId == ev.eventId || (CalendarAccess.similar(l.title, ev.title) && kotlin.math.abs(l.start - ev.start) <= 2 * 3600_000L) }
+                    }
+                    Row2("${CalendarAccess.format(ev.start).takeLast(5)}  ${ev.title}", ev.calendar +
+                        if (docs.isNotEmpty()) " · Unterlagen: " + docs.joinToString { it.title.ifBlank { "Eintrag" } } else "",
+                        docs.firstOrNull()?.let { d -> { onOpen(d.id) } })
+                }
             } else if (!CalendarAccess.hasPermission(ctx)) {
                 Text("Kalenderzugriff in den Einstellungen erlauben, dann erscheinen hier die Termine.", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

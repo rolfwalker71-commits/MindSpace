@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
+import android.provider.CalendarContract.Events as Ev
 import androidx.core.content.ContextCompat
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -176,6 +177,63 @@ object CalendarAccess {
         }
         val uri = runCatching { ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) }.getOrNull()
         return uri?.let { ContentUris.parseId(it) }
+    }
+
+    /** Adds a link entry -> event unless the entry already has it. */
+    fun link(entryId: String, f: Found, calendarId: Long) {
+        Store.update(entryId) { e ->
+            if (e.linkedEvents.any { it.eventId == f.eventId }) e
+            else e.copy(linkedEvents = e.linkedEvents + LinkedEvent(f.eventId, calendarId, f.title, f.start))
+        }
+    }
+
+    /**
+     * Finds the event a link points to: by id first, otherwise by similar title near the saved start
+     * (the id may have changed through sync). Null = event not found anymore.
+     */
+    fun resolve(ctx: Context, l: LinkedEvent): Found? {
+        if (!hasPermission(ctx)) return null
+        val cals = calendars(ctx)
+        val names = cals.associate { it.id to it.name }
+        runCatching {
+            ctx.contentResolver.query(
+                eventUri(l.eventId), arrayOf(Ev.TITLE, Ev.DTSTART, Ev.DTEND, Ev.ALL_DAY, Ev.CALENDAR_ID, Ev.DELETED), null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst() && c.getInt(5) == 0) {
+                    val start = c.getLong(1)
+                    return Found(l.eventId, c.getString(0).orEmpty(), start, if (c.isNull(2)) start else c.getLong(2), c.getInt(3) == 1, names[c.getLong(4)].orEmpty())
+                }
+            }
+        }
+        return instances(ctx, l.start - WINDOW_MS, l.start + WINDOW_MS, cals)
+            .filter { similar(it.title, l.title) }
+            .minByOrNull { kotlin.math.abs(it.start - l.start) }
+    }
+
+    /**
+     * Up to [max] free slots (start times) of at least [minMs] between 08:00 and 20:00, over all read
+     * calendars. Computed locally; all-day events don't block.
+     */
+    fun freeSlots(ctx: Context, from: Long, until: Long, minMs: Long, max: Int = 3): List<Long> {
+        val busy = eventsBetween(ctx, from, until).filter { !it.allDay }.sortedBy { it.start }
+        val out = mutableListOf<Long>()
+        val quarter = 15 * 60 * 1000L
+        fun up(t: Long) = ((t + quarter - 1) / quarter) * quarter
+        var day = java.time.Instant.ofEpochMilli(from).atZone(ZONE).toLocalDate()
+        val lastDay = java.time.Instant.ofEpochMilli(until).atZone(ZONE).toLocalDate()
+        while (!day.isAfter(lastDay) && out.size < max) {
+            val open = day.atTime(8, 0).atZone(ZONE).toInstant().toEpochMilli()
+            val close = minOf(day.atTime(20, 0).atZone(ZONE).toInstant().toEpochMilli(), until)
+            var cursor = up(maxOf(open, from))
+            for (b in busy) {
+                if (b.end <= cursor || b.start >= close) continue
+                if (b.start - cursor >= minMs && out.size < max) out += cursor
+                cursor = up(maxOf(cursor, b.end))
+            }
+            if (close - cursor >= minMs && out.size < max) out += cursor
+            day = day.plusDays(1)
+        }
+        return out
     }
 
     fun eventUri(eventId: Long) = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)

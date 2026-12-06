@@ -14,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import ch.rolfwalker.mindspace.core.CalendarAccess
+import ch.rolfwalker.mindspace.core.LinkedEvent
+import ch.rolfwalker.mindspace.core.Settings
 import ch.rolfwalker.mindspace.core.REMINDER_DONE
 import ch.rolfwalker.mindspace.core.Reminder
 import ch.rolfwalker.mindspace.core.ReminderSuggestion
@@ -118,7 +120,11 @@ fun DetailScreen(id: String, onBack: () -> Unit) {
 
             if (entry.events.isNotEmpty()) {
                 Section("Termine")
-                entry.events.forEach { EventBlock(it) }
+                entry.events.forEach { EventBlock(entry.id, it) }
+            }
+            if (entry.linkedEvents.isNotEmpty()) {
+                Section("Verknüpfte Termine")
+                entry.linkedEvents.forEach { LinkedEventBlock(entry.id, it) }
             }
             if (entry.tasks.isNotEmpty()) {
                 Section("Aufgaben")
@@ -136,6 +142,9 @@ fun DetailScreen(id: String, onBack: () -> Unit) {
                     }
                 }
             }
+            var linkDialog by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { linkDialog = true }) { Text("Termin verknüpfen …") }
+            if (linkDialog) LinkEventDialog(entry.id) { linkDialog = false }
             Section("Erinnerungen")
             entry.reminderSuggestions.forEach { ReminderSuggestionBlock(entry.id, it) }
             entry.reminders.forEach { ReminderBlock(entry.id, it) }
@@ -175,7 +184,7 @@ private fun Block(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun EventBlock(ev: EventSuggestion) {
+private fun EventBlock(entryId: String, ev: EventSuggestion) {
     val ctx = LocalContext.current
     var granted by remember { mutableStateOf(CalendarAccess.hasPermission(ctx)) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -187,6 +196,14 @@ private fun EventBlock(ev: EventSuggestion) {
         value = if (granted) withContext(Dispatchers.IO) { CalendarAccess.match(ctx, ev) } else null
     }
     val uncertain = ev.confidence < UNCERTAIN_THRESHOLD || ev.start == null
+    // "Schon vorhanden" links the entry to the existing event automatically
+    LaunchedEffect(match) {
+        val ex = match?.existing
+        if (match?.status == CalendarAccess.Status.EXISTING && ex != null) {
+            val cal = CalendarAccess.calendars(ctx).firstOrNull { it.name == ex.calendar }?.id ?: -1L
+            CalendarAccess.link(entryId, ex, cal)
+        }
+    }
 
     Block {
         Text(ev.titel.ifBlank { "Termin" }, fontWeight = FontWeight.Medium)
@@ -232,6 +249,7 @@ private fun EventBlock(ev: EventSuggestion) {
 
     if (editing) {
         EventEditDialog(
+            entryId = entryId,
             ev = ev,
             conflicts = match?.overlapping.orEmpty(),
             onDismiss = { editing = false },
@@ -242,7 +260,7 @@ private fun EventBlock(ev: EventSuggestion) {
 
 /** Always shown before anything is written to the calendar, so a wrong date is caught here. */
 @Composable
-private fun EventEditDialog(ev: EventSuggestion, conflicts: List<CalendarAccess.Found>, onDismiss: () -> Unit, onSaved: () -> Unit) {
+private fun EventEditDialog(entryId: String, ev: EventSuggestion, conflicts: List<CalendarAccess.Found>, onDismiss: () -> Unit, onSaved: () -> Unit) {
     val ctx = LocalContext.current
     val startMs = CalendarAccess.parseIso(ev.start)
     var title by remember { mutableStateOf(ev.titel) }
@@ -304,7 +322,11 @@ private fun EventEditDialog(ev: EventSuggestion, conflicts: List<CalendarAccess.
                         if (id != null) "Im Kalender angelegt" else "Anlegen nicht möglich (kein schreibbarer Kalender?)",
                         Toast.LENGTH_LONG,
                     ).show()
-                    if (id != null) onSaved()
+                    if (id != null) {
+                        val calId = target ?: CalendarAccess.writeId(ctx) ?: -1L
+                        CalendarAccess.link(entryId, CalendarAccess.Found(id, title.trim(), s, e, ev.ganztaegig, ""), calId)
+                        onSaved()
+                    }
                 },
             ) { Text(if (conflicts.isEmpty()) "Anlegen" else "Trotzdem anlegen") }
         },
@@ -376,6 +398,7 @@ private fun ReminderBlock(entryId: String, r: Reminder) {
 /** Always shown before a reminder is set, so an uncertain deadline gets checked first. */
 @Composable
 private fun ReminderDialog(initialTitle: String, initialAt: Long?, onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
+    val ctx = LocalContext.current
     var title by remember { mutableStateOf(initialTitle) }
     var time by remember { mutableStateOf(initialAt?.let { CalendarAccess.format(it) } ?: "") }
     val value = CalendarAccess.parseDisplay(time)
@@ -390,6 +413,17 @@ private fun ReminderDialog(initialTitle: String, initialAt: Long?, onDismiss: ()
                     isError = value == null,
                     supportingText = { if (value == null) Text("Bitte Datum und Uhrzeit eintragen") },
                 )
+                var slots by remember { mutableStateOf<List<Long>?>(null) }
+                OutlinedButton(onClick = {
+                    val now = System.currentTimeMillis()
+                    val deadline = value?.takeIf { it > now } ?: initialAt?.takeIf { it > now } ?: (now + 7 * 86_400_000L)
+                    slots = CalendarAccess.freeSlots(ctx, now, deadline, Settings.freeMinutes(ctx) * 60_000L)
+                }) { Text("Freie Zeit finden") }
+                slots?.let { list ->
+                    if (!CalendarAccess.hasPermission(ctx)) Text("Kalenderzugriff in den Einstellungen erlauben.", fontSize = 12.sp)
+                    else if (list.isEmpty()) Text("Kein freies Fenster bis zur Frist gefunden.", fontSize = 12.sp)
+                    else list.forEach { t -> OutlinedButton(onClick = { time = CalendarAccess.format(t) }) { Text(CalendarAccess.format(t)) } }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { time = CalendarAccess.format(Reminders.plusHour()) }) { Text("+1 Std.") }
                     OutlinedButton(onClick = { time = CalendarAccess.format(Reminders.tomorrowMorning()) }) { Text("Morgen 09:00") }
@@ -402,5 +436,68 @@ private fun ReminderDialog(initialTitle: String, initialAt: Long?, onDismiss: ()
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+
+@Composable
+private fun LinkedEventBlock(entryId: String, link: LinkedEvent) {
+    val ctx = LocalContext.current
+    val found by produceState<CalendarAccess.Found?>(null, link) {
+        value = withContext(Dispatchers.IO) { CalendarAccess.resolve(ctx, link) }
+    }
+    var checked by remember { mutableStateOf(false) }
+    // the event id may have changed through sync: keep the link up to date
+    LaunchedEffect(found) {
+        val f = found
+        if (f != null && f.eventId != link.eventId) {
+            Store.update(entryId) { e -> e.copy(linkedEvents = e.linkedEvents.map { if (it == link) it.copy(eventId = f.eventId, title = f.title, start = f.start) else it }) }
+        }
+        checked = true
+    }
+    Block {
+        Text(found?.title ?: link.title, fontWeight = FontWeight.Medium)
+        when {
+            !checked -> Text("Prüfe …", fontSize = 12.sp)
+            found != null -> Text("${found!!.whenText()} · ${found!!.calendar}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            !CalendarAccess.hasPermission(ctx) -> Text("Kalenderzugriff fehlt", fontSize = 12.sp, color = Amber)
+            else -> Text("Termin nicht mehr gefunden (zuletzt ${CalendarAccess.format(link.start)})", fontSize = 12.sp, color = Amber)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            found?.let { f ->
+                OutlinedButton(onClick = {
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, CalendarAccess.eventUri(f.eventId))) }
+                }) { Text("Öffnen") }
+            }
+            OutlinedButton(onClick = { Store.update(entryId) { e -> e.copy(linkedEvents = e.linkedEvents - link) } }) { Text("Lösen") }
+        }
+    }
+}
+
+/** Manual link: pick one of the upcoming (and last week's) events. */
+@Composable
+private fun LinkEventDialog(entryId: String, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val events by produceState<List<CalendarAccess.Found>>(emptyList()) {
+        val now = System.currentTimeMillis()
+        value = withContext(Dispatchers.IO) { CalendarAccess.eventsBetween(ctx, now - 7 * 86_400_000L, now + 30 * 86_400_000L) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Termin verknüpfen") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!CalendarAccess.hasPermission(ctx)) Text("Kalenderzugriff in den Einstellungen erlauben.")
+                else if (events.isEmpty()) Text("Keine Termine in den nächsten 30 Tagen gefunden.")
+                events.forEach { f ->
+                    TextButton(onClick = {
+                        val cal = CalendarAccess.calendars(ctx).firstOrNull { it.name == f.calendar }?.id ?: -1L
+                        CalendarAccess.link(entryId, f, cal)
+                        onDismiss()
+                    }) { Text("${f.whenText()}  ${f.title}", fontSize = 13.sp) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schliessen") } },
     )
 }

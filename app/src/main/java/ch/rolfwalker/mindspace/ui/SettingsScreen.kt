@@ -148,6 +148,13 @@ private fun ReminderSection() {
             }, minutes / 60, minutes % 60, true).show()
         }) { Text("Uhrzeit: %02d:%02d".format(minutes / 60, minutes % 60)) }
     }
+    var freeMin by remember { mutableStateOf(Settings.freeMinutes(ctx)) }
+    Text("Freie Zeit finden: Mindestdauer", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(15, 30, 60, 90).forEach { m ->
+            androidx.compose.material3.FilterChip(selected = freeMin == m, onClick = { freeMin = m; Settings.setFreeMinutes(ctx, m) }, label = { Text("$m Min.") })
+        }
+    }
     if (!exact) {
         Text(
             "Erinnerungen kommen ohne \"Wecker und Erinnerungen\"-Recht mit einigen Minuten Abweichung.",

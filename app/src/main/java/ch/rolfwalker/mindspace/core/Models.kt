@@ -44,6 +44,13 @@ data class Reminder(
     val state: String = REMINDER_SCHEDULED,
 )
 
+/**
+ * Link from an entry to a calendar event. Event ids can change through CalDAV sync, so title and start are kept
+ * to find the event again.
+ */
+@Serializable
+data class LinkedEvent(val eventId: Long, val calendarId: Long, val title: String, val start: Long)
+
 /** JSON schema the AI must answer with. */
 @Serializable
 data class AnalysisResult(
@@ -71,6 +78,7 @@ data class Entry(
     val doneTasks: List<String> = emptyList(),
     val reminderSuggestions: List<ReminderSuggestion> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
+    val linkedEvents: List<LinkedEvent> = emptyList(),
     val status: String = STATUS_PENDING,
     val error: String? = null,
 )

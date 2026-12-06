@@ -76,4 +76,9 @@ object Settings {
     fun calendarKeywords(ctx: Context, id: Long): String = p(ctx).getString("cal_kw_$id", "").orEmpty()
 
     fun setCalendarKeywords(ctx: Context, id: Long, kw: String) = p(ctx).edit().putString("cal_kw_$id", kw).apply()
+
+    /** Minimum length of a free slot proposed by "Freie Zeit finden" (minutes). */
+    fun freeMinutes(ctx: Context): Int = p(ctx).getInt("free_min", 30)
+
+    fun setFreeMinutes(ctx: Context, m: Int) = p(ctx).edit().putInt("free_min", m).apply()
 }
