@@ -115,7 +115,7 @@ fun AskScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
             if (turns.isEmpty()) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                    Banner(ch.rolfwalker.mindspace.R.drawable.info_fragen)
                     Text("Frag deinen Bestand", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(
                         "Die App sucht passende Einträge und Termine und beantwortet die Frage nur daraus, mit Quellen zum Antippen. " +

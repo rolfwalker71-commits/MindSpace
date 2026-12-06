@@ -91,7 +91,7 @@ fun CollectionsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         val list = Collections.all
         if (list.isEmpty()) {
             Column(Modifier.fillMaxSize().padding(pad).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Folder, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.outline)
+                Banner(ch.rolfwalker.mindspace.R.drawable.info_sammlungen)
                 Text("Noch keine Sammlung", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
                 Text(
                     "Bündle Einträge zu einem Projekt, z. B. Reise oder Hauskauf. Einer Sammlung lassen sich Kalender zuordnen.",
@@ -101,6 +101,7 @@ fun CollectionsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             }
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Banner(ch.rolfwalker.mindspace.R.drawable.info_sammlungen) }
                 items(list, key = { it.id }) { c ->
                     val entries = Collections.entriesOf(c.id)
                     val (done, total) = Collections.progress(entries)

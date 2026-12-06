@@ -133,6 +133,7 @@ fun AgendaScreen(onBack: () -> Unit, onOpenEntry: (String) -> Unit, onCalendars:
             Modifier.fillMaxSize().padding(pad), state = list,
             contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            item { Banner(ch.rolfwalker.mindspace.R.drawable.info_agenda) }
             if (!hasPerm) item {
                 Text("Kalenderzugriff in den Einstellungen erlauben, dann erscheinen hier die Termine.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -241,7 +242,7 @@ fun AgendaScreen(onBack: () -> Unit, onOpenEntry: (String) -> Unit, onCalendars:
     }
 }
 
-private fun staticCount(permHint: Boolean, strip: Boolean): Int = (if (permHint) 1 else 0) + 1 + (if (strip) 1 else 0) + 1
+private fun staticCount(permHint: Boolean, strip: Boolean): Int = 1 + (if (permHint) 1 else 0) + 1 + (if (strip) 1 else 0) + 1
 
 /** Flat LazyColumn index of a day header, counting the static items before the days and the rows of earlier days. */
 private fun dayItemIndex(d: Loaded, dayIdx: Int, static: Int): Int {

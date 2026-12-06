@@ -69,6 +69,7 @@ fun SupportScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             else -> LazyColumn(
                 Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                item { Banner(ch.rolfwalker.mindspace.R.drawable.info_support) }
                 groups.forEach { (customer, list) ->
                     item(key = "h-$customer") {
                         Text("$customer · ${list.size}", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))

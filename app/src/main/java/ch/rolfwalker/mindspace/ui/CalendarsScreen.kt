@@ -108,6 +108,7 @@ fun CalendarsScreen(onBack: () -> Unit, onDuplicates: () -> Unit) {
                 item { Text("Keine Kalender auf dem Gerät gefunden.", fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
                 return@LazyColumn
             }
+            item { Column(Modifier.padding(top = 8.dp)) { Banner(ch.rolfwalker.mindspace.R.drawable.info_kalenderwahl) } }
             item {
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
