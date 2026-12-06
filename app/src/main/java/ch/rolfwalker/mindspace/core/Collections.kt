@@ -100,6 +100,10 @@ object Collections {
             e.link?.let { lines += "   $it" to false }
         }
 
+        // The PDF canvas cannot draw colour emojis, so they are left out there.
+        fun plain(t: String) = t.filter { ch -> !(ch.isSurrogate() || ch.code in 0x2600..0x27BF || ch.code == 0xFE0F || ch.code == 0x200D || ch.code in 0x2B00..0x2BFF || ch.code == 0x23F3) }
+            .replace(Regex(" {2,}"), " ").trimEnd()
+        for (i in lines.indices) lines[i] = plain(lines[i].first) to lines[i].second
         val pdf = PdfDocument()
         val normal = Paint().apply { textSize = 11f; isAntiAlias = true }
         val bold = Paint(normal).apply { typeface = Typeface.DEFAULT_BOLD }

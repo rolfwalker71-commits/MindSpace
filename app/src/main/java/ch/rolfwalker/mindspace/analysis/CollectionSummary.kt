@@ -18,12 +18,12 @@ import kotlinx.coroutines.withContext
 object CollectionSummary {
     private const val SYSTEM = """Du fasst eine Sammlung (ein Projekt) in einer persönlichen Notiz-App zusammen (Schweiz, Deutsch, Schweizer Schreibweise, kein ß).
 Du bekommst die Einträge der Sammlung mit Titel, Kategorie, Zusammenfassung, Tags, Aufgaben (mit Status) und Belegen, ausserdem eventuell Termine und fertig berechnete Summen.
-Schreibe eine zentrale Zusammenfassung in genau diesem Aufbau:
-Überblick: 2 bis 4 Sätze, worum es in der Sammlung geht und wo sie steht.
-Wichtigste Punkte: 3 bis 6 kurze Zeilen, jede beginnt mit "- ".
-Offen: offene Aufgaben und anstehende Fristen oder Termine, jede Zeile beginnt mit "- ". Gibt es nichts Offenes, schreibe "- Nichts offen".
-Kosten: nur wenn Belege vorhanden sind, die vorgegebenen Summen übernehmen, nie selbst rechnen.
-Regeln: Nur aus den gelieferten Daten, nichts dazuerfinden. Kein Markdown ausser "- " für Listenzeilen. Keine Passwörter oder Zugangsdaten nennen."""
+Schreibe eine zentrale Zusammenfassung in genau diesem Aufbau, die Überschriften mit ihrem Emoji genau so übernehmen:
+📌 Überblick: 2 bis 4 Sätze, worum es in der Sammlung geht und wo sie steht.
+⭐ Wichtigste Punkte: 3 bis 6 kurze Zeilen, jede beginnt mit "- " und einem passenden Emoji.
+⏳ Offen: offene Aufgaben und anstehende Fristen oder Termine, jede Zeile beginnt mit "- ". Gibt es nichts Offenes, schreibe "- Nichts offen".
+💰 Kosten: nur wenn Belege vorhanden sind, die vorgegebenen Summen übernehmen, nie selbst rechnen.
+Regeln: Nur aus den gelieferten Daten, nichts dazuerfinden. Kein Markdown ausser "- " für Listenzeilen. Emojis nur an den Überschriften und am Anfang der Listenzeilen. Keine Passwörter oder Zugangsdaten nennen."""
 
     /** Changes whenever something the summary is built from changes (entries, their analysis, task state, membership). */
     fun fingerprint(entries: List<Entry>): Int =
