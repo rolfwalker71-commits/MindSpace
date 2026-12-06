@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -460,6 +461,21 @@ private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit, onLongCli
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // Small chips for the collections this entry belongs to (it stays one entry, deleting it removes it everywhere).
+            val cols = e.collectionIds.mapNotNull { id -> ch.rolfwalker.mindspace.core.Collections.get(id)?.name }
+            if (cols.isNotEmpty()) Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                cols.take(2).forEach { name ->
+                    Row(
+                        Modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 5.dp, vertical = 0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.Folder, contentDescription = "Sammlung", modifier = Modifier.size(10.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Spacer(Modifier.width(3.dp))
+                        Text(name, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.widthIn(max = 110.dp))
+                    }
+                }
+                if (cols.size > 2) Text("+${cols.size - 2}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+            }
             when (e.status) {
                 STATUS_PENDING -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
