@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -456,25 +457,32 @@ private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit, onLongCli
         Column(Modifier.weight(1f)) {
             val title = e.title.ifBlank { e.text.lineSequence().firstOrNull().orEmpty().ifBlank { if (e.audioFile != null) "Sprachnotiz" else "Screenshot" } }
             Text((if (e.important) "★ " else "") + title, fontWeight = FontWeight.Medium, maxLines = 2)
-            Text(
-                "${e.category} · ${dateFmt.format(Date(e.createdAt))}",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            // Small chips for the collections this entry belongs to (it stays one entry, deleting it removes it everywhere).
+            // Category and date on the left; small chip(s) for the collections of this entry far right on the same line
+            // (it stays one entry, deleting it removes it everywhere).
             val cols = e.collectionIds.mapNotNull { id -> ch.rolfwalker.mindspace.core.Collections.get(id)?.name }
-            if (cols.isNotEmpty()) Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                cols.take(2).forEach { name ->
+            // The sparkle icon sits top right in its own column; the chip reaches under it to the card edge (different line).
+            val sparkle = e.status == STATUS_DONE && !SupportNotes.localOnly(LocalContext.current, e)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${e.category} · ${dateFmt.format(Date(e.createdAt))}",
+                    fontSize = 12.sp, maxLines = 1,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                if (cols.isNotEmpty()) {
                     Row(
-                        Modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 5.dp, vertical = 0.dp),
+                        Modifier.offset(x = if (sparkle) 34.dp else 0.dp).padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Default.Folder, contentDescription = "Sammlung", modifier = Modifier.size(10.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                         Spacer(Modifier.width(3.dp))
-                        Text(name, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.widthIn(max = 110.dp))
+                        Text(
+                            cols.first() + if (cols.size > 1) " +${cols.size - 1}" else "",
+                            fontSize = 10.sp, lineHeight = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.widthIn(max = 90.dp),
+                        )
                     }
                 }
-                if (cols.size > 2) Text("+${cols.size - 2}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
             }
             when (e.status) {
                 STATUS_PENDING -> Row(verticalAlignment = Alignment.CenterVertically) {
