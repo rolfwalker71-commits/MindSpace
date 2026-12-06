@@ -41,7 +41,7 @@ import ch.rolfwalker.mindspace.core.Settings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit) {
     val ctx = LocalContext.current
     var selected by remember { mutableStateOf(Settings.provider(ctx)) }
 
@@ -72,13 +72,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Settings.setProvider(ctx, id)
                 }
             }
-            CalendarSection()
+            CalendarSection(onDuplicates)
         }
     }
 }
 
 @Composable
-private fun CalendarSection() {
+private fun CalendarSection(onDuplicates: () -> Unit) {
     val ctx = LocalContext.current
     var granted by remember { mutableStateOf(CalendarAccess.hasPermission(ctx)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -103,6 +103,7 @@ private fun CalendarSection() {
         Text("Keine Kalender auf dem Gerät gefunden.", fontSize = 13.sp)
         return
     }
+    androidx.compose.material3.OutlinedButton(onClick = onDuplicates) { Text("Dubletten im Kalender suchen") }
     Text("Zum Abgleich lesen / neue Termine schreiben in:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     calendars.forEach { cal ->
         Row(verticalAlignment = Alignment.CenterVertically) {
