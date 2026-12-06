@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ContentCopy
@@ -194,6 +195,11 @@ fun HomeScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) Capture.add(ctx, "", uri)
     }
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && Capture.addPdf(ctx, uri) == null) {
+            android.widget.Toast.makeText(ctx, "PDF konnte nicht gelesen werden (geschützt oder beschädigt?)", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         if (ok) camUri?.let { Capture.add(ctx, "", it) }
         camFile?.delete()
@@ -274,6 +280,8 @@ fun HomeScreen(
                         onClick = { menu = false; scanDocument() })
                     DropdownMenuItem(text = { Text("Bild wählen") }, leadingIcon = { Icon(Icons.Default.Image, null) },
                         onClick = { menu = false; picker.launch("image/*") })
+                    DropdownMenuItem(text = { Text("PDF wählen") }, leadingIcon = { Icon(Icons.Default.PictureAsPdf, null) },
+                        onClick = { menu = false; pdfPicker.launch("application/pdf") })
                     DropdownMenuItem(text = { Text("Sprachnotiz") }, leadingIcon = { Icon(Icons.Default.Mic, null) },
                         onClick = { menu = false; showVoice = true })
                     DropdownMenuItem(text = { Text("Aus Zwischenablage") }, leadingIcon = { Icon(Icons.Default.ContentPaste, null) },

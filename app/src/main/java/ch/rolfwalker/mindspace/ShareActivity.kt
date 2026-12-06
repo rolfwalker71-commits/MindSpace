@@ -35,7 +35,8 @@ class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val type = intent.type.orEmpty()
-        val uri = if (type.startsWith("image/")) {
+        val isPdf = type == "application/pdf"
+        val uri = if (type.startsWith("image/") || isPdf) {
             IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
         } else null
         // SEND gives EXTRA_TEXT, the text selection menu (PROCESS_TEXT) gives EXTRA_PROCESS_TEXT.
@@ -43,14 +44,14 @@ class ShareActivity : ComponentActivity() {
             ?: intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()).orEmpty()
 
         if (Collections.all.isEmpty()) {
-            store(text, uri, null)
+            store(text, uri, null, isPdf)
             finish()
             return
         }
 
         val preview = when {
             text.isNotBlank() -> text.trim().lineSequence().first().take(80)
-            uri != null -> "Bild"
+            uri != null -> if (isPdf) "PDF" else "Bild"
             else -> ""
         }
         setContent {
@@ -74,15 +75,15 @@ class ShareActivity : ComponentActivity() {
                             }
                         }
                     },
-                    confirmButton = { TextButton(onClick = { store(text, uri, picked); finish() }) { Text("Ablegen") } },
+                    confirmButton = { TextButton(onClick = { store(text, uri, picked, isPdf); finish() }) { Text("Ablegen") } },
                     dismissButton = { TextButton(onClick = { finish() }) { Text("Abbrechen") } },
                 )
             }
         }
     }
 
-    private fun store(text: String, uri: Uri?, collectionId: String?) {
-        val id = Capture.add(this, text, uri)
+    private fun store(text: String, uri: Uri?, collectionId: String?, pdf: Boolean) {
+        val id = if (pdf && uri != null) Capture.addPdf(this, uri) else Capture.add(this, text, uri)
         if (id != null && collectionId != null) Collections.toggle(id, collectionId)
         Toast.makeText(
             this,

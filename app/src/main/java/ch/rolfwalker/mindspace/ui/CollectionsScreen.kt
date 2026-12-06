@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -148,6 +149,7 @@ fun CollectionScreen(id: String, onBack: () -> Unit, onOpenEntry: (String) -> Un
     var delete by remember { mutableStateOf(false) }
     var newName by remember(col.name) { mutableStateOf(col.name) }
     var adding by remember { mutableStateOf(false) }
+    var calOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -219,32 +221,6 @@ fun CollectionScreen(id: String, onBack: () -> Unit, onOpenEntry: (String) -> Un
             if (sums.isNotEmpty()) item {
                 Text("Belege: $sums", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            item { Head("Kalender dieser Sammlung") }
-            item {
-                if (!granted) {
-                    TextButton(onClick = { permission.launch(arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)) }) {
-                        Text("Kalenderzugriff erlauben")
-                    }
-                } else if (calendars.isEmpty()) {
-                    Text("Keine Kalender auf diesem Gerät.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        calendars.forEach { cal ->
-                            FilterChip(
-                                selected = cal.id in col.calendarIds,
-                                onClick = {
-                                    Collections.update(col.id) { it.copy(calendarIds = if (cal.id in it.calendarIds) it.calendarIds - cal.id else it.calendarIds + cal.id) }
-                                },
-                                label = { Text(cal.name) },
-                            )
-                        }
-                    }
-                }
-            }
-            if (events.isNotEmpty()) {
-                item { Head("Termine (letzte 3 Monate bis nächste 12 Monate)") }
-                items(events.take(60), key = { "ev${it.eventId}-${it.start}" }) { ev -> Card2(ev.title, ev.whenText() + " · " + ev.calendar, null) }
-            }
             item { Head(if (query.isBlank()) "Einträge (${entries.size})" else "Treffer (${shown.size})") }
             if (shown.isEmpty()) item {
                 Text(
@@ -256,6 +232,41 @@ fun CollectionScreen(id: String, onBack: () -> Unit, onOpenEntry: (String) -> Un
                 Card2(entryTitle(e), entrySub(e), { onOpenEntry(e.id) }, onRemove = { Collections.toggle(e.id, col.id) })
             }
             item { OutlinedButton(onClick = { adding = true }) { Text("Einträge hinzufügen …") } }
+            item {
+                val grey = MaterialTheme.colorScheme.onSurfaceVariant
+                Text(
+                    "Kalender" + (if (col.calendarIds.isNotEmpty()) " (${col.calendarIds.size})" else "") + if (calOpen) "  ▴" else "  ▾",
+                    fontSize = 12.sp, color = grey,
+                    modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(8.dp)).clickable { calOpen = !calOpen }.padding(vertical = 6.dp, horizontal = 4.dp),
+                )
+            }
+            if (calOpen) {
+                item {
+                    if (!granted) {
+                        TextButton(onClick = { permission.launch(arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)) }) {
+                            Text("Kalenderzugriff erlauben", fontSize = 12.sp)
+                        }
+                    } else if (calendars.isEmpty()) {
+                        Text("Keine Kalender auf diesem Gerät.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            calendars.forEach { cal ->
+                                FilterChip(
+                                    selected = cal.id in col.calendarIds,
+                                    onClick = {
+                                        Collections.update(col.id) { it.copy(calendarIds = if (cal.id in it.calendarIds) it.calendarIds - cal.id else it.calendarIds + cal.id) }
+                                    },
+                                    label = { Text(cal.name, fontSize = 11.sp) },
+                                    modifier = Modifier.height(28.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                items(events.take(60), key = { "ev${it.eventId}-${it.start}" }) { ev ->
+                    Text(ev.whenText() + " · " + ev.title + " (" + ev.calendar + ")", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 
