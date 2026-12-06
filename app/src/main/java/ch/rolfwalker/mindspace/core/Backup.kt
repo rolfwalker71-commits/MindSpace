@@ -120,6 +120,18 @@ object Backup {
         }
     }
 
+    fun checkPassword(password: String, open: () -> InputStream) {
+        val header = ByteArray(HEADER)
+        open().use { raw ->
+            DataInputStream(raw).apply { runCatching { readFully(header) }.getOrElse { throw BadBackupException("Keine gültige Backup-Datei") } }
+            if (String(header, 0, 5) != MAGIC) throw BadBackupException("Keine gültige Backup-Datei")
+            val iter = ((header[37].toInt() and 255) shl 24) or ((header[38].toInt() and 255) shl 16) or ((header[39].toInt() and 255) shl 8) or (header[40].toInt() and 255)
+            if (iter !in 1000..5_000_000) throw BadBackupException("Keine gültige Backup-Datei")
+            val keys = derive(password, header.copyOfRange(5, 21), iter)
+            if (!MessageDigest.isEqual(keyCheck(keys), header.copyOfRange(41, 73))) throw WrongPasswordException()
+        }
+    }
+
     /**
      * Checks the password and integrity, then replaces all local data by the backup's content.
      * [open] is called twice (once to verify, once to read). Throws [WrongPasswordException] or [BadBackupException]

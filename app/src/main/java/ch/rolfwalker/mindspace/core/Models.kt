@@ -10,7 +10,10 @@ const val SUPPORT = "Support"
 const val STATUS_FAILED = "failed"
 
 /** Confidence below this value marks an event as uncertain (see PROMPT.md, "Unsichere Ergebnisse"). */
-const val UNCERTAIN_THRESHOLD = 0.7
+const val DEFAULT_UNCERTAIN = 0.7
+
+/** Current threshold (setting, loaded at app start). */
+var uncertainThreshold: Double = DEFAULT_UNCERTAIN
 
 val CATEGORIES = listOf("Termin", "Aufgabe", "Idee", "Rezept", "Einkauf", "Kontakt", "Wissen", "Beleg", "Sonstiges")
 

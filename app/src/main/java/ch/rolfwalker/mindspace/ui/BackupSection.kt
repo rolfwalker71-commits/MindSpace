@@ -54,6 +54,8 @@ fun BackupSection() {
     var restorePw by remember { mutableStateOf("") }
     var confirmRestore by remember { mutableStateOf(false) }
     var restoreMsg by remember { mutableStateOf<String?>(null) }
+    var pwError by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
 
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -62,7 +64,7 @@ fun BackupSection() {
         }
     }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) { restoreUri = uri; restorePw = ""; restoreMsg = null }
+        if (uri != null) { restoreUri = uri; restorePw = ""; restoreMsg = null; pwError = null }
     }
 
     fun refresh() { lastAt = Settings.backupLastAt(ctx); lastErr = Settings.backupLastError(ctx) }
@@ -126,9 +128,29 @@ fun BackupSection() {
                 onDismissRequest = { restoreUri = null },
                 title = { Text("Backup-Passwort eingeben") },
                 text = {
-                    OutlinedTextField(restorePw, { restorePw = it }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(restorePw, { restorePw = it; pwError = null }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), isError = pwError != null)
+                        pwError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                    }
                 },
-                confirmButton = { TextButton(enabled = restorePw.isNotEmpty(), onClick = { confirmRestore = true }) { Text("Weiter") } },
+                confirmButton = {
+                    TextButton(enabled = restorePw.isNotEmpty() && !checking, onClick = {
+                        val pw = restorePw
+                        checking = true
+                        scope.launch {
+                            val err = withContext(Dispatchers.IO) {
+                                try {
+                                    Backup.checkPassword(pw) { ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Datei nicht lesbar") }
+                                    null
+                                } catch (e: WrongPasswordException) { "Passwort falsch."
+                                } catch (e: BadBackupException) { e.message ?: "Ungültiges Backup"
+                                } catch (e: Exception) { "Datei nicht lesbar: " + (e.message ?: e.javaClass.simpleName) }
+                            }
+                            checking = false
+                            if (err == null) confirmRestore = true else pwError = err
+                        }
+                    }) { Text(if (checking) "Prüfe …" else "Weiter") }
+                },
                 dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Abbrechen") } },
             )
         } else {

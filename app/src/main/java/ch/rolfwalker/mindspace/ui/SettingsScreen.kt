@@ -92,6 +92,7 @@ fun SettingsScreen(onBack: () -> Unit, onCalendars: () -> Unit, onRules: () -> U
             RulesRow(onRules)
             SecuritySection()
             BackupSection()
+            DataSection()
             CalendarSection(onCalendars)
             UpdateSection(ctx)
         }

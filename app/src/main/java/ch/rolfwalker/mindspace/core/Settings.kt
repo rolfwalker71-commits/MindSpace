@@ -77,6 +77,14 @@ object Settings {
 
     fun setCalendarKeywords(ctx: Context, id: Long, kw: String) = p(ctx).edit().putString("cal_kw_$id", kw).apply()
 
+    /** Confidence below which an event or reminder counts as uncertain (always checked in a preview first). */
+    fun uncertain(ctx: Context): Double = p(ctx).getFloat("uncertain", DEFAULT_UNCERTAIN.toFloat()).toDouble()
+
+    fun setUncertain(ctx: Context, v: Double) {
+        p(ctx).edit().putFloat("uncertain", v.toFloat()).apply()
+        uncertainThreshold = v
+    }
+
     /** Minimum length of a free slot proposed by "Freie Zeit finden" (minutes). */
     fun freeMinutes(ctx: Context): Int = p(ctx).getInt("free_min", 30)
 

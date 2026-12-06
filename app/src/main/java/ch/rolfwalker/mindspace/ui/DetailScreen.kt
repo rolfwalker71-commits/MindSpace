@@ -76,7 +76,7 @@ import ch.rolfwalker.mindspace.core.EventSuggestion
 import ch.rolfwalker.mindspace.core.STATUS_FAILED
 import ch.rolfwalker.mindspace.core.EntryDelete
 import ch.rolfwalker.mindspace.core.Store
-import ch.rolfwalker.mindspace.core.UNCERTAIN_THRESHOLD
+import ch.rolfwalker.mindspace.core.uncertainThreshold
 
 private val HERO_HEIGHT = 200.dp
 
@@ -215,6 +215,23 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
             }
             if (entry.tasks.isNotEmpty()) {
                 Section("Aufgaben")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        ctx.startActivity(
+                            Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType("text/plain")
+                                    .putExtra(Intent.EXTRA_SUBJECT, entry.title.ifBlank { "Aufgaben" })
+                                    .putExtra(Intent.EXTRA_TEXT, tasksText(entry)),
+                                "Aufgaben teilen",
+                            ),
+                        )
+                    }) { Text("Teilen / Mailen") }
+                    OutlinedButton(onClick = {
+                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Aufgaben", tasksText(entry)))
+                        android.widget.Toast.makeText(ctx, "Aufgaben kopiert", android.widget.Toast.LENGTH_SHORT).show()
+                    }) { Text("Kopieren") }
+                }
                 entry.tasks.forEach { t ->
                     Block {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -261,6 +278,10 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
     }
 }
 
+/** The tasks as plain text for sharing: title, then one line per task with its state. */
+private fun tasksText(e: ch.rolfwalker.mindspace.core.Entry): String =
+    (listOf(e.title.ifBlank { "Aufgaben" }) + e.tasks.map { (if (it in e.doneTasks) "☑ " else "☐ ") + it }).joinToString("\n")
+
 @Composable
 private fun ReceiptLine(label: String, value: String) {
     if (value.isBlank()) return
@@ -295,7 +316,7 @@ private fun EventBlock(entryId: String, ev: EventSuggestion) {
     val match by produceState<CalendarAccess.Match?>(null, granted, refresh, ev) {
         value = if (granted) withContext(Dispatchers.IO) { CalendarAccess.match(ctx, ev) } else null
     }
-    val uncertain = ev.confidence < UNCERTAIN_THRESHOLD || ev.start == null
+    val uncertain = ev.confidence < uncertainThreshold || ev.start == null
     // "Schon vorhanden" links the entry to the existing event automatically
     LaunchedEffect(match) {
         val ex = match?.existing
@@ -441,7 +462,7 @@ private fun ReminderSuggestionBlock(entryId: String, sug: ReminderSuggestion) {
     var dialog by remember { mutableStateOf(false) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { dialog = true }
     val at = CalendarAccess.parseIso(sug.zeit)
-    val uncertain = at == null || sug.confidence < UNCERTAIN_THRESHOLD
+    val uncertain = at == null || sug.confidence < uncertainThreshold
     Block {
         Text(sug.titel.ifBlank { "Erinnerung" }, fontWeight = FontWeight.Medium)
         Text(

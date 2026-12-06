@@ -24,6 +24,7 @@ class MindSpaceApp : Application() {
             CoroutineScope(Dispatchers.Default).launch { runCatching { MindSpaceWidget().updateAll(this@MindSpaceApp) } }
         }
         ThemeState.mode = Settings.themeMode(this)
+        ch.rolfwalker.mindspace.core.uncertainThreshold = Settings.uncertain(this)
         Notifier.ensureChannels(this)
         ScreenshotWatch.schedule(this)
         DailySummary.schedule(this)

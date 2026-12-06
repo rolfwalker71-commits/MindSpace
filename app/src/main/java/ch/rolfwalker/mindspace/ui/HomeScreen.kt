@@ -98,7 +98,7 @@ import ch.rolfwalker.mindspace.core.STATUS_FAILED
 import ch.rolfwalker.mindspace.core.STATUS_DONE
 import ch.rolfwalker.mindspace.core.STATUS_PENDING
 import ch.rolfwalker.mindspace.core.Store
-import ch.rolfwalker.mindspace.core.UNCERTAIN_THRESHOLD
+import ch.rolfwalker.mindspace.core.uncertainThreshold
 import android.content.ClipboardManager
 import android.net.Uri
 import android.widget.Toast
@@ -161,7 +161,7 @@ fun HomeScreen(
             "Alle" -> true
             "Heute" -> e.createdAt >= dayStart
             "Mit Termin" -> e.events.isNotEmpty()
-            "Unsicher" -> e.events.any { it.confidence < UNCERTAIN_THRESHOLD || it.start == null }
+            "Unsicher" -> e.events.any { it.confidence < uncertainThreshold || it.start == null }
             else -> e.category == filter
         }
         matchesQuery && matchesFilter
