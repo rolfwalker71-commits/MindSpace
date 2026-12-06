@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -124,6 +125,8 @@ fun HomeScreen(
     onCollections: () -> Unit = {},
     onAsk: () -> Unit = {},
     onSupport: () -> Unit = {},
+    onAgenda: () -> Unit = {},
+    onCalendars: () -> Unit = {},
     selectedId: String? = null,
     startAction: String? = null,
     onActionDone: () -> Unit = {},
@@ -299,12 +302,13 @@ fun HomeScreen(
                 // Equal-size areas in one scrollable row: more areas (Belege, Sammlungen, Fragen) just add tiles.
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
                     item { AreaTile(Icons.Default.AutoAwesome, Blue, "Fragen", "An den Bestand", onAsk) }
+                    item { AreaTile(Icons.Default.ViewAgenda, Teal, "Agenda", "Nächste Tage", onAgenda) }
                     item { AreaTile(Icons.Default.Today, Purple, "Heute", "$todayCount neu · $openTasks offen", onToday) }
                     item { AreaTile(Icons.Default.Event, Coral, "Termine", "$eventCount erkannt") { filter = "Mit Termin" } }
                     item { AreaTile(Icons.Default.SupportAgent, Teal, "Support", "${all.count { it.category == SUPPORT }} Notizen", onSupport) }
                     item { AreaTile(Icons.Default.Receipt, Amber, "Belege", receiptLine, onReceipts) }
                     item { AreaTile(Icons.Default.Folder, Purple, "Sammlungen", "${ch.rolfwalker.mindspace.core.Collections.all.size} Projekte", onCollections) }
-                    item { AreaTile(Icons.Default.CalendarMonth, Blue, "Kalender", if (calOk) "Abgleich aktiv" else "Zugriff erlauben", onSettings) }
+                    item { AreaTile(Icons.Default.CalendarMonth, Blue, "Kalender", if (calOk) "Auswahl & KI" else "Zugriff erlauben", onCalendars) }
                     item { AreaTile(Icons.Default.ContentCopy, Teal, "Dubletten", "Bereinigen", onDuplicates) }
                 }
             }

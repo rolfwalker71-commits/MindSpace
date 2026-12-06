@@ -32,7 +32,10 @@ object CalendarAccess {
 
     data class CalendarInfo(val id: Long, val name: String, val account: String, val writable: Boolean)
 
-    data class Found(val eventId: Long, val title: String, val start: Long, val end: Long, val allDay: Boolean, val calendar: String) {
+    data class Found(
+        val eventId: Long, val title: String, val start: Long, val end: Long, val allDay: Boolean, val calendar: String,
+        val place: String = "", val calendarId: Long = 0,
+    ) {
         fun whenText(): String = if (allDay) DISPLAY_DAY.format(java.time.Instant.ofEpochMilli(start))
         else DISPLAY.format(java.time.Instant.ofEpochMilli(start))
     }
@@ -127,6 +130,7 @@ object CalendarAccess {
             CalendarContract.Instances.END,
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.CALENDAR_ID,
+            CalendarContract.Instances.EVENT_LOCATION,
         )
         val sel = "${CalendarContract.Instances.CALENDAR_ID} IN (${ids.joinToString(",")})"
         val out = mutableListOf<Found>()
@@ -140,6 +144,8 @@ object CalendarAccess {
                         end = c.getLong(3),
                         allDay = c.getInt(4) == 1,
                         calendar = names[c.getLong(5)].orEmpty(),
+                        place = c.getString(6).orEmpty(),
+                        calendarId = c.getLong(5),
                     )
                 }
             }
@@ -201,7 +207,7 @@ object CalendarAccess {
             )?.use { c ->
                 if (c.moveToFirst() && c.getInt(5) == 0) {
                     val start = c.getLong(1)
-                    return Found(l.eventId, c.getString(0).orEmpty(), start, if (c.isNull(2)) start else c.getLong(2), c.getInt(3) == 1, names[c.getLong(4)].orEmpty())
+                    return Found(l.eventId, c.getString(0).orEmpty(), start, if (c.isNull(2)) start else c.getLong(2), c.getInt(3) == 1, names[c.getLong(4)].orEmpty(), calendarId = c.getLong(4))
                 }
             }
         }
@@ -234,6 +240,38 @@ object CalendarAccess {
             day = day.plusDays(1)
         }
         return out
+    }
+
+    /** Why an event cannot be moved here (null = it can): recurring events and read-only calendars are left alone. */
+    fun cannotMove(ctx: Context, f: Found): String? {
+        if (!hasPermission(ctx)) return "Kalenderzugriff fehlt"
+        val cal = calendars(ctx).firstOrNull { it.id == f.calendarId }
+        if (cal != null && !cal.writable) return "Der Kalender «${cal.name}» ist schreibgeschützt"
+        var recurring = false
+        runCatching {
+            ctx.contentResolver.query(eventUri(f.eventId), arrayOf(Ev.RRULE, Ev.RDATE, Ev.ORIGINAL_ID), null, null, null)?.use { c ->
+                if (c.moveToFirst()) recurring = !c.getString(0).isNullOrBlank() || !c.getString(1).isNullOrBlank() || !c.isNull(2)
+            }
+        }
+        return if (recurring) "Wiederkehrende Termine verschiebst du im Kalender selbst" else null
+    }
+
+    /** Moves a single event to a new start, keeping its length. Returns true on success. Never deletes anything. */
+    fun move(ctx: Context, f: Found, newStart: Long): Boolean {
+        if (cannotMove(ctx, f) != null) return false
+        val length = (f.end - f.start).coerceAtLeast(0)
+        val v = ContentValues().apply {
+            put(Ev.DTSTART, newStart)
+            put(Ev.DTEND, newStart + length)
+        }
+        val ok = runCatching { ctx.contentResolver.update(eventUri(f.eventId), v, null, null) }.getOrDefault(0) > 0
+        if (ok) {
+            // links of entries follow the event
+            Store.entries.toList().filter { e -> e.linkedEvents.any { it.eventId == f.eventId } }.forEach { e ->
+                Store.update(e.id) { x -> x.copy(linkedEvents = x.linkedEvents.map { if (it.eventId == f.eventId) it.copy(start = newStart) else it }) }
+            }
+        }
+        return ok
     }
 
     fun eventUri(eventId: Long) = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)

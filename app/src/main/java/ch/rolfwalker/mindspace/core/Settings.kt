@@ -138,4 +138,19 @@ object Settings {
     fun backupLastError(ctx: Context): String = p(ctx).getString("backup_err", "").orEmpty()
 
     fun setBackupResult(ctx: Context, at: Long, error: String) = p(ctx).edit().putLong("backup_last", at).putString("backup_err", error).apply()
+
+    /** Weekly preview notification on Sunday evening (local, no AI). */
+    fun weeklyEnabled(ctx: Context): Boolean = p(ctx).getBoolean("weekly_on", false)
+
+    fun setWeeklyEnabled(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("weekly_on", on).apply()
+
+    /** The saved AI week preview, when it was made and a fingerprint of what it was made from. */
+    fun agendaPreview(ctx: Context): String = p(ctx).getString("agenda_text", "").orEmpty()
+
+    fun agendaPreviewAt(ctx: Context): Long = p(ctx).getLong("agenda_at", 0L)
+
+    fun agendaPreviewHash(ctx: Context): Int = p(ctx).getInt("agenda_hash", 0)
+
+    fun setAgendaPreview(ctx: Context, text: String, hash: Int) =
+        p(ctx).edit().putString("agenda_text", text).putLong("agenda_at", System.currentTimeMillis()).putInt("agenda_hash", hash).apply()
 }

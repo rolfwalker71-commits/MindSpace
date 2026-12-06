@@ -36,7 +36,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import ch.rolfwalker.mindspace.ui.AgendaScreen
 import ch.rolfwalker.mindspace.ui.AskScreen
+import ch.rolfwalker.mindspace.ui.CalendarsScreen
 import ch.rolfwalker.mindspace.ui.DetailScreen
 import ch.rolfwalker.mindspace.ui.DuplicatesScreen
 import ch.rolfwalker.mindspace.ui.HomeScreen
@@ -111,6 +113,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
     var back by rememberSaveable { mutableStateOf("home") }
     var dupBack by rememberSaveable { mutableStateOf("settings") }
     var colId by rememberSaveable { mutableStateOf("") }
+    var calBack by rememberSaveable { mutableStateOf("home") }
 
     val cfg = LocalConfiguration.current
     val wide = cfg.screenWidthDp >= WIDE_DP && cfg.screenHeightDp >= 480
@@ -129,6 +132,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
             "duplicates" -> dupBack
             "collection" -> "collections"
             "rules" -> "settings"
+            "calendars" -> calBack
             else -> back
         }
     }
@@ -136,14 +140,23 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (current) {
             "detail" -> DetailScreen(id = openId, onBack = { screen = back }, onOpen = { openId = it })
-            "settings" -> Centered { SettingsScreen(onBack = { screen = "home" }, onDuplicates = { dupBack = "settings"; screen = "duplicates" }, onRules = { screen = "rules" }) }
+            "settings" -> Centered { SettingsScreen(onBack = { screen = "home" }, onCalendars = { calBack = "settings"; screen = "calendars" }, onRules = { screen = "rules" }) }
             "rules" -> Centered { RulesScreen(onBack = { screen = "settings" }) }
             "collections" -> Centered { CollectionsScreen(onBack = { screen = "home" }, onOpen = { colId = it; screen = "collection" }) }
             "collection" -> Centered {
                 CollectionScreen(id = colId, onBack = { screen = "collections" }, onOpenEntry = { openId = it; back = "collection"; screen = "detail" })
             }
+            "calendars" -> Centered { CalendarsScreen(onBack = { screen = calBack }, onDuplicates = { dupBack = "calendars"; screen = "duplicates" }) }
             "duplicates" -> Centered { DuplicatesScreen(onBack = { screen = dupBack }) }
             "receipts" -> Centered { ReceiptsScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "receipts"; screen = "detail" }) }
+            "agenda" -> if (wide) Row(Modifier.fillMaxSize()) {
+                Box(Modifier.width(420.dp).fillMaxHeight()) { AgendaScreen(onBack = { screen = "home" }, onOpenEntry = { openId = it }, onCalendars = { calBack = "agenda"; screen = "calendars" }) }
+                Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (openId.isBlank() || Store.entries.none { it.id == openId }) NoSelection()
+                    else Centered { DetailScreen(id = openId, onBack = { openId = "" }, showBack = false, onOpen = { openId = it }) }
+                }
+            } else Centered { AgendaScreen(onBack = { screen = "home" }, onOpenEntry = { openId = it; back = "agenda"; screen = "detail" }, onCalendars = { calBack = "agenda"; screen = "calendars" }) }
             "support" -> Centered { SupportScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "support"; screen = "detail" }) }
             "ask" -> Centered { AskScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "ask"; screen = "detail" }) }
             "today" -> Centered { TodayScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "today"; screen = "detail" }) }
@@ -158,6 +171,8 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
                         onCollections = { screen = "collections" },
                         onAsk = { screen = "ask" },
                         onSupport = { screen = "support" },
+                        onAgenda = { screen = "agenda" },
+                        onCalendars = { calBack = "home"; screen = "calendars" },
                         selectedId = if (wide) openId.ifBlank { null } else null,
                         startAction = action,
                         onActionDone = actionDone,

@@ -45,7 +45,7 @@ import ch.rolfwalker.mindspace.core.Settings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit, onRules: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onCalendars: () -> Unit, onRules: () -> Unit = {}) {
     val ctx = LocalContext.current
     var selected by remember { mutableStateOf(Settings.provider(ctx)) }
 
@@ -91,7 +91,7 @@ fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit, onRules: () -> 
             RulesRow(onRules)
             SecuritySection()
             BackupSection()
-            CalendarSection(onDuplicates)
+            CalendarSection(onCalendars)
             UpdateSection(ctx)
         }
     }
@@ -195,78 +195,21 @@ private fun ReminderSection() {
 }
 
 @Composable
-private fun CalendarSection(onDuplicates: () -> Unit) {
+private fun CalendarSection(onCalendars: () -> Unit) {
     val ctx = LocalContext.current
-    var granted by remember { mutableStateOf(CalendarAccess.hasPermission(ctx)) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        granted = CalendarAccess.hasPermission(ctx)
-    }
+    val granted = CalendarAccess.hasPermission(ctx)
     val calendars = remember(granted) { CalendarAccess.calendars(ctx) }
-    var readIds by remember(granted) { mutableStateOf(CalendarAccess.readIds(ctx, calendars)) }
-    var writeId by remember(granted) { mutableStateOf(CalendarAccess.writeId(ctx, calendars)) }
-
+    val line = when {
+        !granted -> "Zugriff noch nicht erlaubt"
+        calendars.isEmpty() -> "Keine Kalender auf dem Gerät"
+        else -> "${CalendarAccess.readIds(ctx, calendars).size} von ${calendars.size} gelesen · ${Settings.aiCalendarIds(ctx).size} für die KI"
+    }
     Text("Kalender", fontWeight = FontWeight.Medium)
     Text(
-        "Der Kalender wird per Synchronisation (z. B. DAVx5) aufs Gerät geholt. Mind Space liest und schreibt nur " +
-            "über die Android-Kalenderschnittstelle und löscht nie etwas.",
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        "Welche Kalender gelesen, beschrieben und der KI freigegeben werden, wählst du im eigenen Bereich \"Kalender\" (auch über die Startseite).",
+        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (!granted) {
-        Button(onClick = { launcher.launch(CalendarAccess.PERMISSIONS) }) { Text("Kalenderzugriff erlauben") }
-        return
-    }
-    if (calendars.isEmpty()) {
-        Text("Keine Kalender auf dem Gerät gefunden.", fontSize = 13.sp)
-        return
-    }
-    androidx.compose.material3.OutlinedButton(onClick = onDuplicates) { Text("Dubletten im Kalender suchen") }
-    Text("Zum Abgleich lesen / neue Termine schreiben in:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    var writeIds by remember(granted) { mutableStateOf(CalendarAccess.writeTargets(ctx, calendars).map { it.id }.toSet()) }
-    var aiIds by remember(granted) { mutableStateOf(Settings.aiCalendarIds(ctx)) }
-    calendars.forEach { cal ->
-        var kw by remember(cal.id) { mutableStateOf(Settings.calendarKeywords(ctx, cal.id)) }
-        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text(cal.name, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(cal.account, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            RoleRow("Lesen (Abgleich, Anzeige)", cal.id in readIds) { on ->
-                readIds = if (on) readIds + cal.id else readIds - cal.id
-                Settings.setReadCalendarIds(ctx, readIds)
-            }
-            if (cal.writable) {
-                RoleRow("Schreiben (Ziel neuer Termine)", cal.id in writeIds) { on ->
-                    writeIds = if (on) writeIds + cal.id else writeIds - cal.id
-                    Settings.setWriteCalendarIds(ctx, writeIds)
-                }
-                if (cal.id in writeIds) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = writeId == cal.id, onClick = {
-                            writeId = cal.id
-                            Settings.setWriteCalendarId(ctx, cal.id)
-                        })
-                        Text("Standard-Schreibkalender", fontSize = 13.sp)
-                    }
-                    OutlinedTextField(
-                        value = kw,
-                        onValueChange = { kw = it; Settings.setCalendarKeywords(ctx, cal.id, it) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Stichwörter für Zuordnung") },
-                        placeholder = { Text("z. B. elternabend, schule") },
-                        singleLine = true,
-                    )
-                }
-            }
-            RoleRow("Für KI freigeben", cal.id in aiIds) { on ->
-                aiIds = if (on) aiIds + cal.id else aiIds - cal.id
-                Settings.setAiCalendarIds(ctx, aiIds)
-            }
-        }
-    }
-    Text(
-        "KI-Freigabe: Nur Termine freigegebener Kalender dürfen an den KI-Anbieter gesendet werden. Voreinstellung: aus. " +
-            "Abgleich, Dubletten und die Ansicht \"Heute\" laufen immer lokal.",
-        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    androidx.compose.material3.OutlinedButton(onClick = onCalendars) { Text("Kalender verwalten ($line)") }
 }
 
 @Composable
@@ -315,14 +258,6 @@ private fun ProviderCard(id: ProviderId, active: Boolean, onSelect: () -> Unit) 
                 }) { Text("Entfernen") }
             }
         }
-    }
-}
-
-@Composable
-private fun RoleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
-        Text(label, fontSize = 13.sp)
     }
 }
 

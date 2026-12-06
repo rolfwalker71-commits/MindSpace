@@ -177,7 +177,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
             if (entry.status == STATUS_FAILED) {
                 Text(entry.error ?: "Analyse fehlgeschlagen", color = MaterialTheme.colorScheme.error)
             }
-            if (entry.summary.isNotBlank()) Text(entry.summary)
+            if (entry.summary.isNotBlank()) SummaryText(entry.summary)
             if (SupportNotes.looksLikeSecret(entry)) {
                 WarnBanner("Sieht nach einem Passwort oder Schlüssel aus. Bitte im Passwortmanager speichern und hier entfernen.")
             }
