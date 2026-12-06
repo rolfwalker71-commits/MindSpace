@@ -17,6 +17,8 @@ class MindSpaceApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        ch.rolfwalker.mindspace.core.Collections.init(this)
+        ch.rolfwalker.mindspace.core.Rules.init(this)
         Store.onChange = {
             CoroutineScope(Dispatchers.Default).launch { runCatching { MindSpaceWidget().updateAll(this@MindSpaceApp) } }
         }

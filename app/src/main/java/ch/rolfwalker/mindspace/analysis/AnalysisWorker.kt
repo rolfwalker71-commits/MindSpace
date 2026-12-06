@@ -10,7 +10,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import ch.rolfwalker.mindspace.core.STATUS_DONE
+import ch.rolfwalker.mindspace.core.Rules
 import ch.rolfwalker.mindspace.core.Settings
+import ch.rolfwalker.mindspace.core.Similar
 import ch.rolfwalker.mindspace.core.STATUS_FAILED
 import ch.rolfwalker.mindspace.core.STATUS_PENDING
 import ch.rolfwalker.mindspace.core.Store
@@ -84,6 +86,9 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                     error = null,
                 )
             }
+            // Rules run after every analysis; then check whether this looks like something already stored.
+            Store.update(id) { Rules.apply(it) }
+            Store.get(id)?.let { e -> Store.update(id) { it.copy(duplicateOf = Similar.duplicateOf(e)?.id) } }
             Result.success()
         } catch (e: ApiException) {
             if ((e.code == 429 || e.code >= 500) && runAttemptCount < 3) {

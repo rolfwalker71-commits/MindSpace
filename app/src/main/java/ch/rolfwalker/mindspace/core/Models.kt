@@ -101,8 +101,47 @@ data class Entry(
     val reminderSuggestions: List<ReminderSuggestion> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
     val linkedEvents: List<LinkedEvent> = emptyList(),
+    /** Collections (projects) this entry belongs to; an entry can be in several. */
+    val collectionIds: List<String> = emptyList(),
+    val important: Boolean = false,
+    /** Calendar a rule assigned for new events of this entry; beats the keyword suggestion. */
+    val targetCalendarId: Long? = null,
+    /** Set after analysis when this entry looks like an already stored one; the user decides what to do. */
+    val duplicateOf: String? = null,
     val status: String = STATUS_PENDING,
     val error: String? = null,
+)
+
+/** A collection (project) such as "Reise". Its calendars show their events next to the entries. */
+@Serializable
+data class Collection(
+    val id: String,
+    val name: String,
+    val calendarIds: List<Long> = emptyList(),
+    /** Central AI summary of the whole collection, with the time it was made and a fingerprint of what it was made from. */
+    val summary: String = "",
+    val summaryAt: Long = 0,
+    val summaryHash: Int = 0,
+)
+
+const val COND_CATEGORY = "category"
+const val COND_TAG = "tag"
+const val COND_KEYWORD = "keyword"
+const val ACT_CALENDAR = "calendar"
+const val ACT_COLLECTION = "collection"
+const val ACT_TAG = "tag"
+const val ACT_REMINDER = "reminder"
+const val ACT_IMPORTANT = "important"
+
+/** If-then rule that runs after every analysis. [condValue] and [actValue] are text, ids as strings. */
+@Serializable
+data class Rule(
+    val id: String,
+    val enabled: Boolean = true,
+    val condKind: String = COND_CATEGORY,
+    val condValue: String = "",
+    val actKind: String = ACT_COLLECTION,
+    val actValue: String = "",
 )
 
 /** Parses "dd.MM.yyyy" (also d.M.yy and ISO dates) from receipts; null if it is not a date. */

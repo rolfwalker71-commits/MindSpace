@@ -45,7 +45,7 @@ import ch.rolfwalker.mindspace.core.Settings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit, onRules: () -> Unit = {}) {
     val ctx = LocalContext.current
     var selected by remember { mutableStateOf(Settings.provider(ctx)) }
 
@@ -88,6 +88,7 @@ fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit) {
             }
             CaptureSection()
             ReminderSection()
+            RulesRow(onRules)
             CalendarSection(onDuplicates)
         }
     }
@@ -320,4 +321,15 @@ private fun RoleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit
         Checkbox(checked = checked, onCheckedChange = onChange)
         Text(label, fontSize = 13.sp)
     }
+}
+
+@Composable
+private fun RulesRow(onRules: () -> Unit) {
+    val n = ch.rolfwalker.mindspace.core.Rules.all.count { it.enabled }
+    Text("Regeln", fontWeight = FontWeight.Medium)
+    Text(
+        "Wenn-Dann-Regeln laufen nach jeder Analyse: Sammlung, Tag, Zielkalender, Erinnerung oder \"wichtig\" zuweisen.",
+        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    androidx.compose.material3.OutlinedButton(onClick = onRules) { Text(if (n == 0) "Regeln einrichten" else "Regeln bearbeiten ($n aktiv)") }
 }

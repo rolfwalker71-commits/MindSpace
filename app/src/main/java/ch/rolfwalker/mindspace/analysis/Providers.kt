@@ -55,6 +55,9 @@ interface Provider {
     val key: String
     suspend fun analyze(text: String, images: List<ByteArray>, now: ZonedDateTime): AnalysisResult
 
+    /** Free text answer for a system and a user message (collection summaries). Text only, no images. */
+    suspend fun complete(system: String, user: String): String
+
     /** Speech to text for voice notes. Providers without audio input say so. */
     suspend fun transcribe(audio: ByteArray, mime: String): String =
         throw IllegalStateException("Dieser Anbieter kann keine Sprachnotizen umwandeln. Bitte Gemini oder OpenAI wählen.")
@@ -121,6 +124,19 @@ class GeminiProvider(override val key: String, private val model: String) : Prov
             .jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
         return parseResult(out)
     }
+    override suspend fun complete(system: String, user: String): String {
+        val body = buildJsonObject {
+            putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", system) } } }
+            putJsonArray("contents") { addJsonObject { putJsonArray("parts") { addJsonObject { put("text", user) } } } }
+        }
+        val resp = post(
+            "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+            mapOf("x-goog-api-key" to key),
+            body,
+        )
+        return resp["candidates"]!!.jsonArray[0].jsonObject["content"]!!.jsonObject["parts"]!!
+            .jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content.trim()
+    }
     override suspend fun transcribe(audio: ByteArray, mime: String): String {
         val body = buildJsonObject {
             putJsonArray("contents") {
@@ -181,6 +197,17 @@ class OpenAiProvider(override val key: String, private val model: String) : Prov
         val out = resp["choices"]!!.jsonArray[0].jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content
         return parseResult(out)
     }
+    override suspend fun complete(system: String, user: String): String {
+        val body = buildJsonObject {
+            put("model", model)
+            putJsonArray("messages") {
+                addJsonObject { put("role", "system"); put("content", system) }
+                addJsonObject { put("role", "user"); put("content", user) }
+            }
+        }
+        val resp = post("https://api.openai.com/v1/chat/completions", mapOf("Authorization" to "Bearer $key"), body)
+        return resp["choices"]!!.jsonArray[0].jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content.trim()
+    }
     override suspend fun transcribe(audio: ByteArray, mime: String): String = withContext(Dispatchers.IO) {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("model", "gpt-4o-mini-transcribe")
@@ -228,6 +255,21 @@ class ClaudeProvider(override val key: String, private val model: String) : Prov
         )
         val out = resp["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
         return parseResult(out)
+    }
+
+    override suspend fun complete(system: String, user: String): String {
+        val body = buildJsonObject {
+            put("model", model)
+            put("max_tokens", 1500)
+            put("system", system)
+            putJsonArray("messages") { addJsonObject { put("role", "user"); put("content", user) } }
+        }
+        val resp = post(
+            "https://api.anthropic.com/v1/messages",
+            mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"),
+            body,
+        )
+        return resp["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content.trim()
     }
 }
 

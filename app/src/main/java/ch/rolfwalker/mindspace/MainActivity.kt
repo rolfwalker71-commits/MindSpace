@@ -38,7 +38,10 @@ import ch.rolfwalker.mindspace.ui.DetailScreen
 import ch.rolfwalker.mindspace.ui.DuplicatesScreen
 import ch.rolfwalker.mindspace.ui.HomeScreen
 import ch.rolfwalker.mindspace.ui.MindSpaceTheme
+import ch.rolfwalker.mindspace.ui.CollectionScreen
+import ch.rolfwalker.mindspace.ui.CollectionsScreen
 import ch.rolfwalker.mindspace.ui.ReceiptsScreen
+import ch.rolfwalker.mindspace.ui.RulesScreen
 import ch.rolfwalker.mindspace.ui.SettingsScreen
 import ch.rolfwalker.mindspace.ui.TodayScreen
 
@@ -87,6 +90,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
     var openId by rememberSaveable { mutableStateOf("") }
     var back by rememberSaveable { mutableStateOf("home") }
     var dupBack by rememberSaveable { mutableStateOf("settings") }
+    var colId by rememberSaveable { mutableStateOf("") }
 
     val cfg = LocalConfiguration.current
     val wide = cfg.screenWidthDp >= WIDE_DP && cfg.screenHeightDp >= 480
@@ -100,12 +104,24 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
         }
     }
     LaunchedEffect(action) { if (action != null) screen = "home" }
-    BackHandler(enabled = current != "home") { screen = if (screen == "duplicates") dupBack else back }
+    BackHandler(enabled = current != "home") {
+        screen = when (screen) {
+            "duplicates" -> dupBack
+            "collection" -> "collections"
+            "rules" -> "settings"
+            else -> back
+        }
+    }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (current) {
-            "detail" -> DetailScreen(id = openId, onBack = { screen = back })
-            "settings" -> Centered { SettingsScreen(onBack = { screen = "home" }, onDuplicates = { dupBack = "settings"; screen = "duplicates" }) }
+            "detail" -> DetailScreen(id = openId, onBack = { screen = back }, onOpen = { openId = it })
+            "settings" -> Centered { SettingsScreen(onBack = { screen = "home" }, onDuplicates = { dupBack = "settings"; screen = "duplicates" }, onRules = { screen = "rules" }) }
+            "rules" -> Centered { RulesScreen(onBack = { screen = "settings" }) }
+            "collections" -> Centered { CollectionsScreen(onBack = { screen = "home" }, onOpen = { colId = it; screen = "collection" }) }
+            "collection" -> Centered {
+                CollectionScreen(id = colId, onBack = { screen = "collections" }, onOpenEntry = { openId = it; back = "collection"; screen = "detail" })
+            }
             "duplicates" -> Centered { DuplicatesScreen(onBack = { screen = dupBack }) }
             "receipts" -> Centered { ReceiptsScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "receipts"; screen = "detail" }) }
             "today" -> Centered { TodayScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "today"; screen = "detail" }) }
@@ -117,6 +133,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
                         onToday = { screen = "today" },
                         onDuplicates = { dupBack = "home"; screen = "duplicates" },
                         onReceipts = { screen = "receipts" },
+                        onCollections = { screen = "collections" },
                         selectedId = if (wide) openId.ifBlank { null } else null,
                         startAction = action,
                         onActionDone = actionDone,
@@ -129,7 +146,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
                         if (openId.isBlank() || Store.entries.none { it.id == openId }) {
                             NoSelection()
                         } else {
-                            Centered { DetailScreen(id = openId, onBack = { openId = "" }, showBack = false) }
+                            Centered { DetailScreen(id = openId, onBack = { openId = "" }, showBack = false, onOpen = { openId = it }) }
                         }
                     }
                 }

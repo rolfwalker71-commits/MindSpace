@@ -1,6 +1,10 @@
 package ch.rolfwalker.mindspace.ui
 
 import android.content.Intent
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Star
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -68,7 +72,7 @@ import ch.rolfwalker.mindspace.core.UNCERTAIN_THRESHOLD
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true) {
+fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpen: (String) -> Unit = {}) {
     val ctx = LocalContext.current
     val entry = Store.entries.firstOrNull { it.id == id }
     LaunchedEffect(entry == null) { if (entry == null) onBack() }
@@ -87,6 +91,15 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true) {
                 title = { Text(entry.category) },
                 navigationIcon = {
                     if (showBack) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") }
+                },
+                actions = {
+                    IconButton(onClick = { Store.update(entry.id) { it.copy(important = !it.important) } }) {
+                        Icon(
+                            if (entry.important) Icons.Default.Star else Icons.Default.StarBorder,
+                            contentDescription = if (entry.important) "Nicht mehr wichtig" else "Als wichtig markieren",
+                            tint = if (entry.important) Amber else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 },
             )
         },
@@ -107,7 +120,16 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true) {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(color).padding(14.dp),
             ) {
-                Text(entry.category, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(entry.category, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
+                    if (entry.status == ch.rolfwalker.mindspace.core.STATUS_DONE) {
+                        androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 6.dp))
+                        Icon(
+                            Icons.Default.AutoAwesome, contentDescription = "Von der KI analysiert",
+                            modifier = Modifier.padding(0.dp).then(Modifier.size(13.dp)), tint = Color.White.copy(alpha = 0.9f),
+                        )
+                    }
+                }
                 Text(
                     entry.title.ifBlank { "Ohne Titel" },
                     color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium,
@@ -120,6 +142,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true) {
                 Text(entry.error ?: "Analyse fehlgeschlagen", color = MaterialTheme.colorScheme.error)
             }
             if (entry.summary.isNotBlank()) Text(entry.summary)
+            entry.duplicateOf?.let { oid -> Store.get(oid)?.let { other -> DuplicateBanner(entry, other, onOpen, onBack) } }
             entry.link?.let { url ->
                 val uri = androidx.compose.ui.platform.LocalUriHandler.current
                 Text(
@@ -185,6 +208,9 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true) {
                 Section("Originaltext")
                 Block { Text(entry.text, fontSize = 13.sp) }
             }
+
+            CollectionsBlock(entry)
+            SimilarBlock(entry, onOpen)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { Analysis.enqueue(ctx, entry.id) }) { Text("Erneut analysieren") }
@@ -301,7 +327,7 @@ private fun EventEditDialog(entryId: String, ev: EventSuggestion, conflicts: Lis
     var end by remember { mutableStateOf(CalendarAccess.parseIso(ev.ende)?.let { CalendarAccess.format(it) } ?: "") }
     var place by remember { mutableStateOf(ev.ort.orEmpty()) }
     val targets = remember { CalendarAccess.writeTargets(ctx) }
-    val suggested = remember { CalendarAccess.suggestTarget(ctx, ev) }
+    val suggested = remember { Store.get(entryId)?.targetCalendarId?.takeIf { id -> targets.any { it.id == id } } ?: CalendarAccess.suggestTarget(ctx, ev) }
     var target by remember { mutableStateOf(suggested ?: targets.firstOrNull()?.id) }
     val startValue = CalendarAccess.parseDisplay(start)
     val endValue = if (end.isBlank()) null else CalendarAccess.parseDisplay(end)
@@ -533,4 +559,81 @@ private fun LinkEventDialog(entryId: String, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Schliessen") } },
     )
+}
+
+
+/** "Sieht aus wie ein bereits gespeicherter Eintrag": keep both, merge into the older one, or discard this one. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun DuplicateBanner(entry: ch.rolfwalker.mindspace.core.Entry, other: ch.rolfwalker.mindspace.core.Entry, onOpen: (String) -> Unit, onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.tertiaryContainer).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Sieht aus wie ein bereits gespeicherter Eintrag", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+        Text(
+            other.title.ifBlank { "Eintrag" } + " (anzeigen)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.clickable { onOpen(other.id) },
+        )
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { Store.update(entry.id) { it.copy(duplicateOf = null) } }) { Text("Trotzdem speichern") }
+            OutlinedButton(onClick = { ch.rolfwalker.mindspace.core.Similar.merge(entry.id, other.id); onOpen(other.id); onBack() }) { Text("Zusammenführen") }
+            OutlinedButton(onClick = { Store.remove(entry.id); onBack() }) { Text("Verwerfen") }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun CollectionsBlock(entry: ch.rolfwalker.mindspace.core.Entry) {
+    val all = ch.rolfwalker.mindspace.core.Collections.all
+    var adding by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    Section("Sammlungen")
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        all.forEach { c ->
+            androidx.compose.material3.FilterChip(
+                selected = c.id in entry.collectionIds,
+                onClick = { ch.rolfwalker.mindspace.core.Collections.toggle(entry.id, c.id) },
+                label = { Text(c.name) },
+            )
+        }
+        androidx.compose.material3.AssistChip(onClick = { adding = true }, label = { Text("Neue Sammlung") })
+    }
+    if (adding) {
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text("Neue Sammlung") },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text("z. B. Reise oder Hauskauf") }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isNotBlank()) {
+                        val c = ch.rolfwalker.mindspace.core.Collections.create(name)
+                        ch.rolfwalker.mindspace.core.Collections.toggle(entry.id, c.id)
+                        name = ""; adding = false
+                    }
+                }) { Text("Anlegen") }
+            },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text("Abbrechen") } },
+        )
+    }
+}
+
+@Composable
+private fun SimilarBlock(entry: ch.rolfwalker.mindspace.core.Entry, onOpen: (String) -> Unit) {
+    // Recomputed when the entry changes; the list is small and the maths are cheap.
+    val related = remember(entry.id, entry.summary, entry.tags, ch.rolfwalker.mindspace.core.Store.entries.size) {
+        ch.rolfwalker.mindspace.core.Similar.related(entry)
+    }
+    if (related.isEmpty()) return
+    Section("Ähnlich")
+    related.forEach { o ->
+        Block {
+            Column(Modifier.fillMaxWidth().clickable { onOpen(o.id) }) {
+                Text(o.title.ifBlank { "Eintrag" }, fontWeight = FontWeight.Medium)
+                Text(o.category + if (o.tags.isNotEmpty()) " · " + o.tags.joinToString(" ") { "#$it" } else "", fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }

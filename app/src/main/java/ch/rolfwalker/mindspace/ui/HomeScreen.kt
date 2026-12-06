@@ -3,6 +3,7 @@ package ch.rolfwalker.mindspace.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,9 +25,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
@@ -75,6 +78,7 @@ import ch.rolfwalker.mindspace.core.Capture
 import ch.rolfwalker.mindspace.core.Receipts
 import ch.rolfwalker.mindspace.core.Entry
 import ch.rolfwalker.mindspace.core.STATUS_FAILED
+import ch.rolfwalker.mindspace.core.STATUS_DONE
 import ch.rolfwalker.mindspace.core.STATUS_PENDING
 import ch.rolfwalker.mindspace.core.Store
 import ch.rolfwalker.mindspace.core.UNCERTAIN_THRESHOLD
@@ -101,6 +105,7 @@ fun HomeScreen(
     onToday: () -> Unit,
     onDuplicates: () -> Unit,
     onReceipts: () -> Unit = {},
+    onCollections: () -> Unit = {},
     selectedId: String? = null,
     startAction: String? = null,
     onActionDone: () -> Unit = {},
@@ -142,6 +147,7 @@ fun HomeScreen(
     var menu by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
     var showClip by remember { mutableStateOf(false) }
+    var moveId by remember { mutableStateOf<String?>(null) }
     var camFile by remember { mutableStateOf<File?>(null) }
     var camUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -257,6 +263,7 @@ fun HomeScreen(
                     item { AreaTile(Icons.Default.Today, Purple, "Heute", "$todayCount neu · $openTasks offen", onToday) }
                     item { AreaTile(Icons.Default.Event, Coral, "Termine", "$eventCount erkannt") { filter = "Mit Termin" } }
                     item { AreaTile(Icons.Default.Receipt, Amber, "Belege", receiptLine, onReceipts) }
+                    item { AreaTile(Icons.Default.Folder, Purple, "Sammlungen", "${ch.rolfwalker.mindspace.core.Collections.all.size} Projekte", onCollections) }
                     item { AreaTile(Icons.Default.CalendarMonth, Blue, "Kalender", if (calOk) "Abgleich aktiv" else "Zugriff erlauben", onSettings) }
                     item { AreaTile(Icons.Default.ContentCopy, Teal, "Dubletten", "Bereinigen", onDuplicates) }
                 }
@@ -271,7 +278,7 @@ fun HomeScreen(
             if (shown.isEmpty()) {
                 item { EmptyState(firstUse = all.isEmpty()) }
             }
-            items(shown, key = { it.id }) { e -> EntryRow(e, selected = e.id == selectedId, onClick = { onOpen(e.id) }) }
+            items(shown, key = { it.id }) { e -> EntryRow(e, selected = e.id == selectedId, onClick = { onOpen(e.id) }, onLongClick = { moveId = e.id }) }
         }
     }
 
@@ -301,6 +308,7 @@ fun HomeScreen(
         )
     }
     if (showVoice) VoiceDialog(onClose = { showVoice = false })
+    moveId?.let { CollectionPickerDialog(it) { moveId = null } }
     if (showClip) {
         AlertDialog(
             onDismissRequest = { showClip = false },
@@ -356,14 +364,15 @@ private fun EmptyState(firstUse: Boolean) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit) {
+private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit = {}) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -375,12 +384,22 @@ private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit) {
         }
         Column(Modifier.weight(1f)) {
             val title = e.title.ifBlank { e.text.lineSequence().firstOrNull().orEmpty().ifBlank { if (e.audioFile != null) "Sprachnotiz" else "Screenshot" } }
-            Text(title, fontWeight = FontWeight.Medium, maxLines = 2)
-            Text(
-                "${e.category} · ${dateFmt.format(Date(e.createdAt))}",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text((if (e.important) "★ " else "") + title, fontWeight = FontWeight.Medium, maxLines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${e.category} · ${dateFmt.format(Date(e.createdAt))}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // Analysed by the AI: the three sparkles
+                if (e.status == STATUS_DONE) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Default.AutoAwesome, contentDescription = "Von der KI analysiert",
+                        modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             when (e.status) {
                 STATUS_PENDING -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
