@@ -24,7 +24,7 @@ private val BULLET = Regex("^\\s*[•\\-*]\\s+")
 private val LABEL = Regex("^([^:*]{1,28}):\\s+(.*)$")
 
 /**
- * Shows an AI summary structured: a plain line stays a paragraph, "**Titel**" is a block heading, "• Label: Wert" a bullet
+ * Shows an AI summary structured: the first line of a multi-line summary is its title (bold, larger), "**Name**" a block heading (plain), "• Label: Wert" a bullet
  * with the label in bold, an empty line a gap. A plain one-paragraph summary looks as before.
  */
 @Composable
@@ -43,11 +43,10 @@ fun SummaryText(text: String, modifier: Modifier = Modifier) {
                     }
                 }
                 line.startsWith("**") && line.endsWith("**") && line.length > 4 && !line.drop(2).dropLast(2).contains("**") -> {
-                    Text(
-                        line.drop(2).dropLast(2), style = MaterialTheme.typography.titleMedium, fontSize = 19.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = if (i == 0) 0.dp else 8.dp),
-                    )
+                    Text(line.drop(2).dropLast(2), modifier = Modifier.padding(top = if (i == 0) 0.dp else 8.dp))
                 }
+                // first line of a structured summary = its title: bold and a little larger
+                i == 0 && lines.size > 1 -> Text(line.replace("**", ""), fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
                 else -> Text(bold(line))
             }
         }
