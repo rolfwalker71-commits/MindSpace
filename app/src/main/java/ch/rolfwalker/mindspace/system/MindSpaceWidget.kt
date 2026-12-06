@@ -21,7 +21,15 @@ import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Box
 import androidx.glance.layout.RowScope
-import androidx.glance.layout.height
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.size
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.ColorFilter
+import androidx.glance.color.ColorProvider
+import androidx.glance.unit.ColorProvider as UnitColorProvider
+import androidx.compose.ui.graphics.Color
+import ch.rolfwalker.mindspace.R
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
@@ -52,40 +60,86 @@ class MindSpaceWidget : GlanceAppWidget() {
     private fun Content(ctx: Context) {
         val open = Store.entries.sumOf { e -> e.tasks.count { it !in e.doneTasks } }
         Column(
-            GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(24.dp).padding(12.dp),
+            GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(28.dp).padding(12.dp),
         ) {
-            Column(
+            Row(
                 GlanceModifier.fillMaxWidth().clickable(actionStartActivity(Intent(ctx, MainActivity::class.java))),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Mind Space", style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Medium, fontSize = 16.sp))
-                Text(
-                    if (open == 1) "1 offene Aufgabe" else "$open offene Aufgaben",
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp),
+                Image(
+                    ImageProvider(R.drawable.ic_mindspace_logo), contentDescription = null,
+                    modifier = GlanceModifier.size(30.dp),
                 )
+                Column(GlanceModifier.defaultWeight().padding(start = 10.dp)) {
+                    Text("Mind Space", style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp))
+                    Text(
+                        "Schnell ablegen",
+                        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
+                    )
+                }
+                Box(
+                    GlanceModifier.background(if (open > 0) GlanceTheme.colors.primaryContainer else GlanceTheme.colors.surfaceVariant)
+                        .cornerRadius(12.dp).padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        if (open == 1) "1 offen" else "$open offen",
+                        style = TextStyle(
+                            color = if (open > 0) GlanceTheme.colors.onPrimaryContainer else GlanceTheme.colors.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium, fontSize = 12.sp,
+                        ),
+                    )
+                }
             }
-            Row(GlanceModifier.fillMaxWidth().padding(top = 10.dp)) {
-                Tile("Notiz", ctx, "note")
-                Tile("Foto", ctx, "photo")
-                Tile("Sprache", ctx, "voice")
-                Tile("Ablage", ctx, "clipboard")
+            Row(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 10.dp)) {
+                Tile("Notiz", R.drawable.ic_w_note, NoteTint, ctx, "note")
+                Tile("Foto", R.drawable.ic_w_photo, PhotoTint, ctx, "photo")
+                Tile("Sprache", R.drawable.ic_w_mic, VoiceTint, ctx, "voice")
+                Tile("Ablage", R.drawable.ic_w_paste, ClipTint, ctx, "clipboard")
             }
         }
     }
 
     @Composable
-    private fun RowScope.Tile(label: String, ctx: Context, what: String) {
-        Box(GlanceModifier.defaultWeight().padding(horizontal = 3.dp)) {
-            Box(
-                GlanceModifier.fillMaxWidth().height(48.dp)
-                    .background(GlanceTheme.colors.primaryContainer).cornerRadius(14.dp)
+    private fun RowScope.Tile(label: String, icon: Int, tint: Tint, ctx: Context, what: String) {
+        Box(GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = 3.dp)) {
+            Column(
+                GlanceModifier.fillMaxSize().background(tint.bg).cornerRadius(18.dp)
                     .clickable(actionStartActivity(capture(ctx, what))),
-                contentAlignment = Alignment.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(label, style = TextStyle(color = GlanceTheme.colors.onPrimaryContainer, fontWeight = FontWeight.Medium, fontSize = 13.sp))
+                Image(
+                    ImageProvider(icon), contentDescription = label,
+                    modifier = GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(tint.fg),
+                )
+                Text(
+                    label,
+                    modifier = GlanceModifier.padding(top = 4.dp),
+                    style = TextStyle(color = tint.fg, fontWeight = FontWeight.Medium, fontSize = 12.sp),
+                )
             }
         }
     }
 }
+
+private class Tint(val bg: UnitColorProvider, val fg: UnitColorProvider)
+
+private val NoteTint = Tint(
+    ColorProvider(day = Color(0xFFE6E3FA), night = Color(0xFF3D3794)),
+    ColorProvider(day = Color(0xFF26216B), night = Color(0xFFE6E3FA)),
+)
+private val PhotoTint = Tint(
+    ColorProvider(day = Color(0xFFD3EFE5), night = Color(0xFF1F5846)),
+    ColorProvider(day = Color(0xFF053D2F), night = Color(0xFFD3EFE5)),
+)
+private val VoiceTint = Tint(
+    ColorProvider(day = Color(0xFFFADCD2), night = Color(0xFF5A2A1C)),
+    ColorProvider(day = Color(0xFF5A2410), night = Color(0xFFFAD9CC)),
+)
+private val ClipTint = Tint(
+    ColorProvider(day = Color(0xFFD6E6F8), night = Color(0xFF1D3F63)),
+    ColorProvider(day = Color(0xFF0E3A66), night = Color(0xFFD2E4F8)),
+)
 
 class MindSpaceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MindSpaceWidget()
