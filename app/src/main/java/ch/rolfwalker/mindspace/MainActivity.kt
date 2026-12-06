@@ -38,6 +38,7 @@ import ch.rolfwalker.mindspace.ui.DetailScreen
 import ch.rolfwalker.mindspace.ui.DuplicatesScreen
 import ch.rolfwalker.mindspace.ui.HomeScreen
 import ch.rolfwalker.mindspace.ui.MindSpaceTheme
+import ch.rolfwalker.mindspace.ui.ReceiptsScreen
 import ch.rolfwalker.mindspace.ui.SettingsScreen
 import ch.rolfwalker.mindspace.ui.TodayScreen
 
@@ -106,6 +107,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
             "detail" -> DetailScreen(id = openId, onBack = { screen = back })
             "settings" -> Centered { SettingsScreen(onBack = { screen = "home" }, onDuplicates = { dupBack = "settings"; screen = "duplicates" }) }
             "duplicates" -> Centered { DuplicatesScreen(onBack = { screen = dupBack }) }
+            "receipts" -> Centered { ReceiptsScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "receipts"; screen = "detail" }) }
             "today" -> Centered { TodayScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "today"; screen = "detail" }) }
             else -> {
                 val home: @Composable () -> Unit = {
@@ -114,6 +116,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
                         onSettings = { screen = "settings" },
                         onToday = { screen = "today" },
                         onDuplicates = { dupBack = "home"; screen = "duplicates" },
+                        onReceipts = { screen = "receipts" },
                         selectedId = if (wide) openId.ifBlank { null } else null,
                         startAction = action,
                         onActionDone = actionDone,

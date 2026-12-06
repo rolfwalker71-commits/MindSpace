@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import ch.rolfwalker.mindspace.R
 import ch.rolfwalker.mindspace.core.CalendarAccess
 import ch.rolfwalker.mindspace.core.Capture
+import ch.rolfwalker.mindspace.core.Receipts
 import ch.rolfwalker.mindspace.core.Entry
 import ch.rolfwalker.mindspace.core.STATUS_FAILED
 import ch.rolfwalker.mindspace.core.STATUS_PENDING
@@ -78,6 +81,10 @@ import ch.rolfwalker.mindspace.core.UNCERTAIN_THRESHOLD
 import android.content.ClipboardManager
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import androidx.core.content.FileProvider
 import java.io.File
 import java.text.SimpleDateFormat
@@ -93,6 +100,7 @@ fun HomeScreen(
     onSettings: () -> Unit,
     onToday: () -> Unit,
     onDuplicates: () -> Unit,
+    onReceipts: () -> Unit = {},
     selectedId: String? = null,
     startAction: String? = null,
     onActionDone: () -> Unit = {},
@@ -128,6 +136,8 @@ fun HomeScreen(
     val todayCount = all.count { it.createdAt >= dayStart }
     val eventCount = all.sumOf { it.events.size }
     val calOk = CalendarAccess.hasPermission(ctx)
+    val receiptEntries = all.filter { it.receipt != null }
+    val receiptLine = if (receiptEntries.isEmpty()) "Scannen" else "${receiptEntries.size} · " + Receipts.sums(receiptEntries.filter { Receipts.dateOf(it).let { d -> d.year == java.time.LocalDate.now().year && d.month == java.time.LocalDate.now().month } }).ifBlank { "dieser Monat leer" }
 
     var menu by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
@@ -158,8 +168,30 @@ fun HomeScreen(
         val id = Capture.add(ctx, text, imageUri)
         Toast.makeText(ctx, if (id != null) "Aus der Zwischenablage abgelegt" else "Die Zwischenablage ist leer", Toast.LENGTH_SHORT).show()
     }
+    val scanLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val uris = GmsDocumentScanningResult.fromActivityResultIntent(r.data)?.pages?.map { it.imageUri }.orEmpty()
+        if (uris.isNotEmpty()) {
+            val id = Capture.addScan(ctx, uris)
+            Toast.makeText(ctx, if (id != null) "Dokument abgelegt" else "Scan konnte nicht gespeichert werden", Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun scanDocument() {
+        var a: android.content.Context = ctx
+        while (a is android.content.ContextWrapper && a !is android.app.Activity) a = a.baseContext
+        val activity = a as? android.app.Activity ?: return
+        val opts = GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setPageLimit(10)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build()
+        GmsDocumentScanning.getClient(opts).getStartScanIntent(activity)
+            .addOnSuccessListener { scanLauncher.launch(IntentSenderRequest.Builder(it).build()) }
+            .addOnFailureListener { Toast.makeText(ctx, "Der Dokumenten-Scanner ist auf diesem Gerät nicht verfügbar", Toast.LENGTH_LONG).show() }
+    }
     LaunchedEffect(startAction) {
         when (startAction) {
+            "scan" -> scanDocument()
             "note" -> showAdd = true
             "photo" -> takePhoto()
             "voice" -> showVoice = true
@@ -191,6 +223,8 @@ fun HomeScreen(
                         onClick = { menu = false; showAdd = true })
                     DropdownMenuItem(text = { Text("Foto aufnehmen") }, leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
                         onClick = { menu = false; takePhoto() })
+                    DropdownMenuItem(text = { Text("Dokument scannen") }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) },
+                        onClick = { menu = false; scanDocument() })
                     DropdownMenuItem(text = { Text("Bild wählen") }, leadingIcon = { Icon(Icons.Default.Image, null) },
                         onClick = { menu = false; picker.launch("image/*") })
                     DropdownMenuItem(text = { Text("Sprachnotiz") }, leadingIcon = { Icon(Icons.Default.Mic, null) },
@@ -222,6 +256,7 @@ fun HomeScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
                     item { AreaTile(Icons.Default.Today, Purple, "Heute", "$todayCount neu · $openTasks offen", onToday) }
                     item { AreaTile(Icons.Default.Event, Coral, "Termine", "$eventCount erkannt") { filter = "Mit Termin" } }
+                    item { AreaTile(Icons.Default.Receipt, Amber, "Belege", receiptLine, onReceipts) }
                     item { AreaTile(Icons.Default.CalendarMonth, Blue, "Kalender", if (calOk) "Abgleich aktiv" else "Zugriff erlauben", onSettings) }
                     item { AreaTile(Icons.Default.ContentCopy, Teal, "Dubletten", "Bereinigen", onDuplicates) }
                 }

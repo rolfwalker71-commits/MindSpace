@@ -50,6 +50,7 @@ object Store {
         val e = get(id) ?: return
         e.imageFile?.let { imageFile(it).delete() }
         e.audioFile?.let { audioFile(it).delete() }
+        e.pages.forEach { imageFile(it).delete() }
         entries.removeAll { it.id == id }
         save()
     }

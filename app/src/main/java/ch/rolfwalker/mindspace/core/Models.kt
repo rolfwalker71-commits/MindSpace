@@ -51,6 +51,20 @@ data class Reminder(
 @Serializable
 data class LinkedEvent(val eventId: Long, val calendarId: Long, val title: String, val start: Long)
 
+/** Receipt/invoice details from the AI. Missing values stay null/blank; nothing is ever paid automatically. */
+@Serializable
+data class Receipt(
+    val haendler: String = "",
+    /** dd.MM.yyyy as shown on the document, or ISO date; kept as text because OCR dates are often partial. */
+    val datum: String? = null,
+    val betrag: Double? = null,
+    val waehrung: String = "CHF",
+    val mwst: Double? = null,
+    val zahlungsfrist: String? = null,
+    val rechnungsnummer: String = "",
+    @SerialName("iban_referenz") val ibanReferenz: String = "",
+)
+
 /** JSON schema the AI must answer with. */
 @Serializable
 data class AnalysisResult(
@@ -61,6 +75,7 @@ data class AnalysisResult(
     val termine: List<EventSuggestion> = emptyList(),
     val aufgaben: List<String> = emptyList(),
     val erinnerungen: List<ReminderSuggestion> = emptyList(),
+    val beleg: Receipt? = null,
 )
 
 @Serializable
@@ -71,6 +86,9 @@ data class Entry(
     val imageFile: String? = null,
     /** Voice note recorded in the app; removed after transcription unless the setting says otherwise. */
     val audioFile: String? = null,
+    /** Further pages of a multi-page scan; [imageFile] is page 1. */
+    val pages: List<String> = emptyList(),
+    val receipt: Receipt? = null,
     val title: String = "",
     val summary: String = "",
     val category: String = "Sonstiges",
@@ -84,3 +102,12 @@ data class Entry(
     val status: String = STATUS_PENDING,
     val error: String? = null,
 )
+
+/** Parses "dd.MM.yyyy" (also d.M.yy and ISO dates) from receipts; null if it is not a date. */
+fun parseReceiptDate(s: String): java.time.LocalDate? {
+    val t = s.trim()
+    for (f in listOf("dd.MM.yyyy", "d.M.yyyy", "d.M.yy", "yyyy-MM-dd")) {
+        runCatching { return java.time.LocalDate.parse(t, java.time.format.DateTimeFormatter.ofPattern(f)) }
+    }
+    return null
+}

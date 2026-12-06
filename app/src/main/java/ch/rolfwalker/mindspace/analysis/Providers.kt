@@ -38,11 +38,12 @@ object Prompt {
         return """
 Du bist der Analyse-Teil einer persönlichen Notiz-App (Schweiz, Deutsch). Du bekommst Text und/oder ein Bild (Screenshot, Foto, Beleg).
 Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Erklärtext, in diesem Schema:
-{"titel": string (max. 60 Zeichen), "zusammenfassung": string (max. 3 Sätze), "kategorie": eine von Termin, Aufgabe, Idee, Rezept, Einkauf, Kontakt, Wissen, Beleg, Sonstiges, "tags": string[] (max. 5, kleingeschrieben, ohne #), "termine": [{"titel": string, "start": ISO-8601 mit Offset oder null, "ende": ISO-8601 mit Offset oder null, "ort": string oder null, "ganztaegig": boolean, "confidence": Zahl von 0 bis 1, "kalender_hinweis": kurzes Stichwort wie "familie", "arbeit", "privat", "schule" oder null}], "aufgaben": string[], "erinnerungen": [{"titel": string, "zeit": ISO-8601 mit Offset oder null, "confidence": Zahl von 0 bis 1}]}
+{"titel": string (max. 60 Zeichen), "zusammenfassung": string (max. 3 Sätze), "kategorie": eine von Termin, Aufgabe, Idee, Rezept, Einkauf, Kontakt, Wissen, Beleg, Sonstiges, "tags": string[] (max. 5, kleingeschrieben, ohne #), "termine": [{"titel": string, "start": ISO-8601 mit Offset oder null, "ende": ISO-8601 mit Offset oder null, "ort": string oder null, "ganztaegig": boolean, "confidence": Zahl von 0 bis 1, "kalender_hinweis": kurzes Stichwort wie "familie", "arbeit", "privat", "schule" oder null}], "aufgaben": string[], "erinnerungen": [{"titel": string, "zeit": ISO-8601 mit Offset oder null, "confidence": Zahl von 0 bis 1}], "beleg": null oder {"haendler": string, "datum": "dd.MM.yyyy" oder null, "betrag": Zahl (Gesamtbetrag brutto) oder null, "waehrung": ISO-Code, "mwst": MwSt.-Betrag als Zahl oder null, "zahlungsfrist": "dd.MM.yyyy" oder null, "rechnungsnummer": string, "iban_referenz": string}}
 Regeln:
 - Heute ist $weekday, $today (Zeitzone Europe/Zurich). Relative Angaben wie "nächsten Freitag" oder "morgen" relativ dazu auflösen.
 - Fehlende Angaben (z. B. Uhrzeit) als null lassen und nichts erfinden. Confidence senken, wenn Datum oder Uhrzeit geraten werden müssen.
 - "erinnerungen" nur für Fristen und Zeitpunkte, an die man erinnert werden soll (z. B. "bis Freitag zahlen", "Paket morgen abholen"), nicht für Termine mit festem Ablauf. Ohne erkennbaren Zeitpunkt "zeit" = null.
+- "beleg" nur bei Rechnungen, Quittungen und Kassenbons ausfüllen (dann kategorie "Beleg"), sonst null. Betrag als Zahl mit Punkt als Dezimaltrenner, Währung CHF wenn nichts anderes erkennbar. Mehrere Bilder sind Seiten desselben Dokuments. IBAN und Referenz nur als Text übernehmen.
 - Passwörter, Zugangsdaten, Schlüssel und Tokens niemals übernehmen.
 - Ausgabesprache Deutsch (Schweizer Schreibweise, kein ß).
 """.trimIndent()
@@ -51,7 +52,7 @@ Regeln:
 
 interface Provider {
     val key: String
-    suspend fun analyze(text: String, image: ByteArray?, now: ZonedDateTime): AnalysisResult
+    suspend fun analyze(text: String, images: List<ByteArray>, now: ZonedDateTime): AnalysisResult
 
     /** Speech to text for voice notes. Providers without audio input say so. */
     suspend fun transcribe(audio: ByteArray, mime: String): String =
@@ -88,7 +89,7 @@ fun parseResult(raw: String): AnalysisResult {
 }
 
 class GeminiProvider(override val key: String, private val model: String) : Provider {
-    override suspend fun analyze(text: String, image: ByteArray?, now: ZonedDateTime): AnalysisResult {
+    override suspend fun analyze(text: String, images: List<ByteArray>, now: ZonedDateTime): AnalysisResult {
         val body = buildJsonObject {
             putJsonObject("systemInstruction") {
                 putJsonArray("parts") { addJsonObject { put("text", Prompt.system(now)) } }
@@ -97,10 +98,12 @@ class GeminiProvider(override val key: String, private val model: String) : Prov
                 addJsonObject {
                     putJsonArray("parts") {
                         addJsonObject { put("text", userText(text)) }
-                        if (image != null) addJsonObject {
-                            putJsonObject("inline_data") {
-                                put("mime_type", "image/jpeg")
-                                put("data", b64(image))
+                        images.forEach { image ->
+                            addJsonObject {
+                                putJsonObject("inline_data") {
+                                    put("mime_type", "image/jpeg")
+                                    put("data", b64(image))
+                                }
                             }
                         }
                     }
@@ -146,7 +149,7 @@ class GeminiProvider(override val key: String, private val model: String) : Prov
 }
 
 class OpenAiProvider(override val key: String, private val model: String) : Provider {
-    override suspend fun analyze(text: String, image: ByteArray?, now: ZonedDateTime): AnalysisResult {
+    override suspend fun analyze(text: String, images: List<ByteArray>, now: ZonedDateTime): AnalysisResult {
         val body = buildJsonObject {
             put("model", model)
             putJsonObject("response_format") { put("type", "json_object") }
@@ -159,9 +162,11 @@ class OpenAiProvider(override val key: String, private val model: String) : Prov
                     put("role", "user")
                     putJsonArray("content") {
                         addJsonObject { put("type", "text"); put("text", userText(text)) }
-                        if (image != null) addJsonObject {
-                            put("type", "image_url")
-                            putJsonObject("image_url") { put("url", "data:image/jpeg;base64," + b64(image)) }
+                        images.forEach { image ->
+                            addJsonObject {
+                                put("type", "image_url")
+                                putJsonObject("image_url") { put("url", "data:image/jpeg;base64," + b64(image)) }
+                            }
                         }
                     }
                 }
@@ -191,7 +196,7 @@ class OpenAiProvider(override val key: String, private val model: String) : Prov
 }
 
 class ClaudeProvider(override val key: String, private val model: String) : Provider {
-    override suspend fun analyze(text: String, image: ByteArray?, now: ZonedDateTime): AnalysisResult {
+    override suspend fun analyze(text: String, images: List<ByteArray>, now: ZonedDateTime): AnalysisResult {
         val body = buildJsonObject {
             put("model", model)
             put("max_tokens", 1500)
@@ -200,12 +205,14 @@ class ClaudeProvider(override val key: String, private val model: String) : Prov
                 addJsonObject {
                     put("role", "user")
                     putJsonArray("content") {
-                        if (image != null) addJsonObject {
-                            put("type", "image")
-                            putJsonObject("source") {
-                                put("type", "base64")
-                                put("media_type", "image/jpeg")
-                                put("data", b64(image))
+                        images.forEach { image ->
+                            addJsonObject {
+                                put("type", "image")
+                                putJsonObject("source") {
+                                    put("type", "base64")
+                                    put("media_type", "image/jpeg")
+                                    put("data", b64(image))
+                                }
                             }
                         }
                         addJsonObject { put("type", "text"); put("text", userText(text)) }

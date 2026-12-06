@@ -20,6 +20,17 @@ object Capture {
         return id
     }
 
+    /** Stores a scanned document: first page as the entry image, further pages in [Entry.pages]. */
+    fun addScan(ctx: Context, pages: List<Uri>): String? {
+        if (pages.isEmpty()) return null
+        val id = UUID.randomUUID().toString().uppercase()
+        val names = pages.mapIndexedNotNull { i, u -> saveImage(ctx, u, if (i == 0) id else "$id-${i + 1}") }
+        if (names.isEmpty()) return null
+        Store.add(Entry(id = id, createdAt = System.currentTimeMillis(), imageFile = names.first(), pages = names.drop(1)))
+        Analysis.enqueue(ctx, id)
+        return id
+    }
+
     /** Stores a recorded voice note (moved into files/audio) and queues transcription + analysis. */
     fun addVoice(ctx: Context, recording: File): String? {
         if (!recording.exists() || recording.length() == 0L) return null

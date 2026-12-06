@@ -39,10 +39,10 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             return Result.success()
         }
         return try {
-            val image = entry.imageFile
-                ?.let { Store.imageFile(it) }
-                ?.takeIf { it.exists() }
-                ?.readBytes()
+            val images = (listOfNotNull(entry.imageFile) + entry.pages)
+                .map { Store.imageFile(it) }
+                .filter { it.exists() }
+                .map { it.readBytes() }
             var text = entry.text
             val audio = entry.audioFile?.let { Store.audioFile(it) }?.takeIf { it.exists() }
             if (audio != null && text.isBlank()) {
@@ -51,8 +51,8 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 Store.update(id) { it.copy(text = text, audioFile = if (del) null else it.audioFile) }
                 if (del) audio.delete()
             }
-            check(text.isNotBlank() || image != null) { "Keine Sprache erkannt" }
-            val r = provider.analyze(text, image, ZonedDateTime.now(ZoneId.of("Europe/Zurich")))
+            check(text.isNotBlank() || images.isNotEmpty()) { "Keine Sprache erkannt" }
+            val r = provider.analyze(text, images, ZonedDateTime.now(ZoneId.of("Europe/Zurich")))
             Store.update(id) {
                 it.copy(
                     title = r.titel,
@@ -61,7 +61,8 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                     tags = r.tags,
                     events = r.termine,
                     tasks = r.aufgaben,
-                    reminderSuggestions = r.erinnerungen,
+                    reminderSuggestions = withPaymentDeadline(r),
+                    receipt = r.beleg,
                     status = STATUS_DONE,
                     error = null,
                 )
@@ -87,5 +88,14 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
 
     private fun fail(id: String, msg: String) {
         Store.update(id) { it.copy(status = STATUS_FAILED, error = msg) }
+    }
+
+    /** A payment deadline on a receipt always becomes a reminder suggestion (09:00 on that day), unless the AI already made one. */
+    private fun withPaymentDeadline(r: ch.rolfwalker.mindspace.core.AnalysisResult): List<ch.rolfwalker.mindspace.core.ReminderSuggestion> {
+        val frist = r.beleg?.zahlungsfrist?.let { ch.rolfwalker.mindspace.core.parseReceiptDate(it) } ?: return r.erinnerungen
+        val iso = frist.atTime(9, 0).atZone(ZoneId.of("Europe/Zurich")).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        if (r.erinnerungen.any { it.zeit?.startsWith(frist.toString()) == true }) return r.erinnerungen
+        val who = r.beleg.haendler.ifBlank { r.titel }
+        return r.erinnerungen + ch.rolfwalker.mindspace.core.ReminderSuggestion("Rechnung $who bezahlen", iso, 0.9)
     }
 }

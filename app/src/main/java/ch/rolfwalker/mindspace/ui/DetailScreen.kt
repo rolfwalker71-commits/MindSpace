@@ -74,9 +74,10 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true) {
     if (entry == null) return
 
     val color = categoryColor(entry.category)
-    val bitmap = remember(entry.imageFile) {
-        entry.imageFile?.let { Store.imageFile(it) }?.takeIf { it.exists() }
-            ?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
+    val bitmaps = remember(entry.imageFile, entry.pages) {
+        (listOfNotNull(entry.imageFile) + entry.pages).mapNotNull { name ->
+            Store.imageFile(name).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
+        }
     }
 
     Scaffold(
@@ -93,7 +94,8 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true) {
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (bitmap != null) {
+            bitmaps.forEachIndexed { i, bitmap ->
+                if (bitmaps.size > 1) Section("Seite ${i + 1} von ${bitmaps.size}")
                 Image(
                     bitmap = bitmap,
                     contentDescription = null,
@@ -118,6 +120,19 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true) {
             }
             if (entry.summary.isNotBlank()) Text(entry.summary)
 
+            entry.receipt?.let { r ->
+                Section("Beleg")
+                Block {
+                    ReceiptLine("Händler", r.haendler)
+                    ReceiptLine("Betrag", r.betrag?.let { ch.rolfwalker.mindspace.core.Receipts.money(it, r.waehrung.ifBlank { "CHF" }) }.orEmpty())
+                    ReceiptLine("MwSt.", r.mwst?.let { ch.rolfwalker.mindspace.core.Receipts.money(it, r.waehrung.ifBlank { "CHF" }) }.orEmpty())
+                    ReceiptLine("Datum", r.datum.orEmpty())
+                    ReceiptLine("Zahlbar bis", r.zahlungsfrist.orEmpty())
+                    ReceiptLine("Rechnungsnummer", r.rechnungsnummer)
+                    ReceiptLine("IBAN / Referenz", r.ibanReferenz)
+                    Text("Nur zur Anzeige, die App bezahlt nichts.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (entry.events.isNotEmpty()) {
                 Section("Termine")
                 entry.events.forEach { EventBlock(entry.id, it) }
@@ -167,6 +182,15 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true) {
                 OutlinedButton(onClick = { Store.remove(entry.id); onBack() }) { Text("Löschen") }
             }
         }
+    }
+}
+
+@Composable
+private fun ReceiptLine(label: String, value: String) {
+    if (value.isBlank()) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
