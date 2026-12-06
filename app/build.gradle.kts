@@ -16,8 +16,8 @@ android {
         applicationId = "ch.rolfwalker.mindspace"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2026120604
-        versionName = "0.4"
+        versionCode = 2026120605
+        versionName = "0.5"
     }
 
     signingConfigs {
