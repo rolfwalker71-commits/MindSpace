@@ -249,6 +249,9 @@ private fun EventEditDialog(ev: EventSuggestion, conflicts: List<CalendarAccess.
     var start by remember { mutableStateOf(startMs?.let { CalendarAccess.format(it) } ?: "") }
     var end by remember { mutableStateOf(CalendarAccess.parseIso(ev.ende)?.let { CalendarAccess.format(it) } ?: "") }
     var place by remember { mutableStateOf(ev.ort.orEmpty()) }
+    val targets = remember { CalendarAccess.writeTargets(ctx) }
+    val suggested = remember { CalendarAccess.suggestTarget(ctx, ev) }
+    var target by remember { mutableStateOf(suggested ?: targets.firstOrNull()?.id) }
     val startValue = CalendarAccess.parseDisplay(start)
     val endValue = if (end.isBlank()) null else CalendarAccess.parseDisplay(end)
     val endInvalid = end.isNotBlank() && endValue == null
@@ -273,6 +276,15 @@ private fun EventEditDialog(ev: EventSuggestion, conflicts: List<CalendarAccess.
                     supportingText = { if (endInvalid) Text("Format dd.MM.yyyy HH:mm") else Text("Leer = 1 Stunde") },
                 )
                 OutlinedTextField(place, { place = it }, label = { Text("Ort") }, singleLine = true)
+                if (targets.isNotEmpty()) {
+                    Text("Kalender", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    targets.forEach { cal ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(selected = target == cal.id, onClick = { target = cal.id })
+                            Text(cal.name + if (cal.id == suggested) " (Vorschlag)" else "", fontSize = 14.sp)
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -283,9 +295,9 @@ private fun EventEditDialog(ev: EventSuggestion, conflicts: List<CalendarAccess.
                     val e = (endValue ?: (s + 60 * 60 * 1000L)).coerceAtLeast(s + 60_000L)
                     val id = if (ev.ganztaegig) {
                         val ds = CalendarAccess.allDayMillis(s)
-                        CalendarAccess.insert(ctx, title.trim(), ds, ds + 24 * 60 * 60 * 1000L, place, true)
+                        CalendarAccess.insert(ctx, title.trim(), ds, ds + 24 * 60 * 60 * 1000L, place, true, target)
                     } else {
-                        CalendarAccess.insert(ctx, title.trim(), s, e, place, false)
+                        CalendarAccess.insert(ctx, title.trim(), s, e, place, false, target)
                     }
                     Toast.makeText(
                         ctx,

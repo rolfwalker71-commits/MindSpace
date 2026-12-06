@@ -37,7 +37,7 @@ object Prompt {
         return """
 Du bist der Analyse-Teil einer persönlichen Notiz-App (Schweiz, Deutsch). Du bekommst Text und/oder ein Bild (Screenshot, Foto, Beleg).
 Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Erklärtext, in diesem Schema:
-{"titel": string (max. 60 Zeichen), "zusammenfassung": string (max. 3 Sätze), "kategorie": eine von Termin, Aufgabe, Idee, Rezept, Einkauf, Kontakt, Wissen, Beleg, Sonstiges, "tags": string[] (max. 5, kleingeschrieben, ohne #), "termine": [{"titel": string, "start": ISO-8601 mit Offset oder null, "ende": ISO-8601 mit Offset oder null, "ort": string oder null, "ganztaegig": boolean, "confidence": Zahl von 0 bis 1}], "aufgaben": string[], "erinnerungen": [{"titel": string, "zeit": ISO-8601 mit Offset oder null, "confidence": Zahl von 0 bis 1}]}
+{"titel": string (max. 60 Zeichen), "zusammenfassung": string (max. 3 Sätze), "kategorie": eine von Termin, Aufgabe, Idee, Rezept, Einkauf, Kontakt, Wissen, Beleg, Sonstiges, "tags": string[] (max. 5, kleingeschrieben, ohne #), "termine": [{"titel": string, "start": ISO-8601 mit Offset oder null, "ende": ISO-8601 mit Offset oder null, "ort": string oder null, "ganztaegig": boolean, "confidence": Zahl von 0 bis 1, "kalender_hinweis": kurzes Stichwort wie "familie", "arbeit", "privat", "schule" oder null}], "aufgaben": string[], "erinnerungen": [{"titel": string, "zeit": ISO-8601 mit Offset oder null, "confidence": Zahl von 0 bis 1}]}
 Regeln:
 - Heute ist $weekday, $today (Zeitzone Europe/Zurich). Relative Angaben wie "nächsten Freitag" oder "morgen" relativ dazu auflösen.
 - Fehlende Angaben (z. B. Uhrzeit) als null lassen und nichts erfinden. Confidence senken, wenn Datum oder Uhrzeit geraten werden müssen.

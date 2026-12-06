@@ -57,4 +57,23 @@ object Settings {
     fun dailyMinutes(ctx: Context): Int = p(ctx).getInt("daily_min", 7 * 60 + 30)
 
     fun setDailyMinutes(ctx: Context, m: Int) = p(ctx).edit().putInt("daily_min", m).apply()
+
+    /** Calendars that may be a target for new events. null = every writable calendar. */
+    fun writeCalendarIds(ctx: Context): Set<Long>? =
+        p(ctx).getStringSet("cal_write_set", null)?.mapNotNull { it.toLongOrNull() }?.toSet()
+
+    fun setWriteCalendarIds(ctx: Context, ids: Set<Long>) =
+        p(ctx).edit().putStringSet("cal_write_set", ids.map { it.toString() }.toSet()).apply()
+
+    /** Calendars whose events may be sent to an AI provider. Default: none. */
+    fun aiCalendarIds(ctx: Context): Set<Long> =
+        p(ctx).getStringSet("cal_ai", emptySet())?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty()
+
+    fun setAiCalendarIds(ctx: Context, ids: Set<Long>) =
+        p(ctx).edit().putStringSet("cal_ai", ids.map { it.toString() }.toSet()).apply()
+
+    /** Comma-separated keywords that route a new event to this calendar. */
+    fun calendarKeywords(ctx: Context, id: Long): String = p(ctx).getString("cal_kw_$id", "").orEmpty()
+
+    fun setCalendarKeywords(ctx: Context, id: Long, kw: String) = p(ctx).edit().putString("cal_kw_$id", kw).apply()
 }

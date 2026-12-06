@@ -75,11 +75,36 @@ object CalendarAccess {
         return if (chosen == null) all.map { it.id }.toSet() else chosen.intersect(all.map { it.id }.toSet())
     }
 
-    /** Calendar to write new events to: the user's choice, otherwise the first writable one. */
-    fun writeId(ctx: Context, all: List<CalendarInfo>): Long? {
+    /** Writable calendars the user allowed as targets. */
+    fun writeTargets(ctx: Context, all: List<CalendarInfo> = calendars(ctx)): List<CalendarInfo> {
+        val allowed = Settings.writeCalendarIds(ctx)
+        return all.filter { it.writable && (allowed == null || it.id in allowed) }
+    }
+
+    /** Default calendar for new events: the user's choice if still allowed, otherwise the first target. */
+    fun writeId(ctx: Context, all: List<CalendarInfo> = calendars(ctx)): Long? {
+        val targets = writeTargets(ctx, all)
         val chosen = Settings.writeCalendarId(ctx)
-        if (chosen != null && all.any { it.id == chosen && it.writable }) return chosen
-        return all.firstOrNull { it.writable }?.id
+        if (chosen != null && targets.any { it.id == chosen }) return chosen
+        return targets.firstOrNull()?.id
+    }
+
+    /**
+     * Suggests the target calendar for a new event from the AI hint, the event title, the calendar's own
+     * keywords and its name. Falls back to the default calendar. Only a suggestion: the preview lets the user change it.
+     */
+    fun suggestTarget(ctx: Context, ev: EventSuggestion): Long? {
+        val targets = writeTargets(ctx)
+        val hint = ev.kalenderHinweis.orEmpty().lowercase()
+        val text = (hint + " " + ev.titel).lowercase()
+        val best = targets.map { cal ->
+            val kw = Settings.calendarKeywords(ctx, cal.id).split(',', ';').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+            var score = 0
+            if (kw.any { text.contains(it) }) score += 3
+            if (hint.isNotEmpty() && (similar(cal.name, hint) || cal.name.lowercase().contains(hint))) score += 2
+            cal to score
+        }.filter { it.second > 0 }.maxByOrNull { it.second }
+        return best?.first?.id ?: writeId(ctx)
     }
 
     /** Events (incl. recurring instances) in the selected calendars between two instants. */
@@ -137,9 +162,9 @@ object CalendarAccess {
     }
 
     /** Inserts a single event. Returns the new event id or null (e.g. no writable calendar). */
-    fun insert(ctx: Context, title: String, start: Long, end: Long, place: String?, allDay: Boolean): Long? {
+    fun insert(ctx: Context, title: String, start: Long, end: Long, place: String?, allDay: Boolean, calendarId: Long? = null): Long? {
         if (!hasPermission(ctx)) return null
-        val calId = writeId(ctx, calendars(ctx)) ?: return null
+        val calId = calendarId ?: writeId(ctx) ?: return null
         val v = ContentValues().apply {
             put(CalendarContract.Events.CALENDAR_ID, calId)
             put(CalendarContract.Events.TITLE, title)

@@ -1,5 +1,6 @@
 package ch.rolfwalker.mindspace.core
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 const val STATUS_PENDING = "pending"
@@ -19,6 +20,8 @@ data class EventSuggestion(
     val ort: String? = null,
     val ganztaegig: Boolean = false,
     val confidence: Double = 0.0,
+    /** Short keyword from the AI ("familie", "arbeit"), never a calendar id. Used to suggest a target calendar. */
+    @SerialName("kalender_hinweis") val kalenderHinweis: String? = null,
 )
 
 /** A deadline/point in time the AI found ("bis Freitag zahlen"). Only a suggestion until the user sets it up. */

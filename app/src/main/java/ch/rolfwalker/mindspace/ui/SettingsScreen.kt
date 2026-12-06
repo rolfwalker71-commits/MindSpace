@@ -189,27 +189,51 @@ private fun CalendarSection(onDuplicates: () -> Unit) {
     }
     androidx.compose.material3.OutlinedButton(onClick = onDuplicates) { Text("Dubletten im Kalender suchen") }
     Text("Zum Abgleich lesen / neue Termine schreiben in:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var writeIds by remember(granted) { mutableStateOf(CalendarAccess.writeTargets(ctx, calendars).map { it.id }.toSet()) }
+    var aiIds by remember(granted) { mutableStateOf(Settings.aiCalendarIds(ctx)) }
     calendars.forEach { cal ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(
-                checked = cal.id in readIds,
-                onCheckedChange = { on ->
-                    readIds = if (on) readIds + cal.id else readIds - cal.id
-                    Settings.setReadCalendarIds(ctx, readIds)
-                },
-            )
-            Column(Modifier.weight(1f)) {
-                Text(cal.name, fontSize = 14.sp)
-                Text(cal.account, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        var kw by remember(cal.id) { mutableStateOf(Settings.calendarKeywords(ctx, cal.id)) }
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(cal.name, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(cal.account, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            RoleRow("Lesen (Abgleich, Anzeige)", cal.id in readIds) { on ->
+                readIds = if (on) readIds + cal.id else readIds - cal.id
+                Settings.setReadCalendarIds(ctx, readIds)
             }
             if (cal.writable) {
-                RadioButton(selected = writeId == cal.id, onClick = {
-                    writeId = cal.id
-                    Settings.setWriteCalendarId(ctx, cal.id)
-                })
+                RoleRow("Schreiben (Ziel neuer Termine)", cal.id in writeIds) { on ->
+                    writeIds = if (on) writeIds + cal.id else writeIds - cal.id
+                    Settings.setWriteCalendarIds(ctx, writeIds)
+                }
+                if (cal.id in writeIds) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = writeId == cal.id, onClick = {
+                            writeId = cal.id
+                            Settings.setWriteCalendarId(ctx, cal.id)
+                        })
+                        Text("Standard-Schreibkalender", fontSize = 13.sp)
+                    }
+                    OutlinedTextField(
+                        value = kw,
+                        onValueChange = { kw = it; Settings.setCalendarKeywords(ctx, cal.id, it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Stichwörter für Zuordnung") },
+                        placeholder = { Text("z. B. elternabend, schule") },
+                        singleLine = true,
+                    )
+                }
+            }
+            RoleRow("Für KI freigeben", cal.id in aiIds) { on ->
+                aiIds = if (on) aiIds + cal.id else aiIds - cal.id
+                Settings.setAiCalendarIds(ctx, aiIds)
             }
         }
     }
+    Text(
+        "KI-Freigabe: Nur Termine freigegebener Kalender dürfen an den KI-Anbieter gesendet werden. Voreinstellung: aus. " +
+            "Abgleich, Dubletten und die Ansicht \"Heute\" laufen immer lokal.",
+        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -258,5 +282,13 @@ private fun ProviderCard(id: ProviderId, active: Boolean, onSelect: () -> Unit) 
                 }) { Text("Entfernen") }
             }
         }
+    }
+}
+
+@Composable
+private fun RoleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange)
+        Text(label, fontSize = 13.sp)
     }
 }
