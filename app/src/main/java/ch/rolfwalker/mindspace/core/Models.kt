@@ -89,6 +89,8 @@ data class Entry(
     /** Further pages of a multi-page scan; [imageFile] is page 1. */
     val pages: List<String> = emptyList(),
     val receipt: Receipt? = null,
+    /** Web address of a saved link; the page is summarised in [summary]. */
+    val link: String? = null,
     val title: String = "",
     val summary: String = "",
     val category: String = "Sonstiges",

@@ -44,6 +44,7 @@ Regeln:
 - Fehlende Angaben (z. B. Uhrzeit) als null lassen und nichts erfinden. Confidence senken, wenn Datum oder Uhrzeit geraten werden müssen.
 - "erinnerungen" nur für Fristen und Zeitpunkte, an die man erinnert werden soll (z. B. "bis Freitag zahlen", "Paket morgen abholen"), nicht für Termine mit festem Ablauf. Ohne erkennbaren Zeitpunkt "zeit" = null.
 - "beleg" nur bei Rechnungen, Quittungen und Kassenbons ausfüllen (dann kategorie "Beleg"), sonst null. Betrag als Zahl mit Punkt als Dezimaltrenner, Währung CHF wenn nichts anderes erkennbar. Mehrere Bilder sind Seiten desselben Dokuments. IBAN und Referenz nur als Text übernehmen.
+- Beginnt der Text mit "Webseite:", ist er der Inhalt einer verlinkten Webseite. Dann: "titel" = prägnanter Titel der Seite (max. 60 Zeichen, ohne Seitennamen-Anhängsel wie "| Blog"), "zusammenfassung" = 3 bis 5 Sätze mit den wichtigsten Aussagen, nur aus dem Seiteninhalt, nichts dazuerfinden, "kategorie" meist "Wissen" (oder "Rezept", "Einkauf" usw. wenn es passt). Termine, Aufgaben und Erinnerungen nur, wenn die Seite oder die Notiz des Nutzers sie ausdrücklich nennt.
 - Passwörter, Zugangsdaten, Schlüssel und Tokens niemals übernehmen.
 - Ausgabesprache Deutsch (Schweizer Schreibweise, kein ß).
 """.trimIndent()

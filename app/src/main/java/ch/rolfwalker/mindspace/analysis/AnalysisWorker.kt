@@ -52,9 +52,26 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 if (del) audio.delete()
             }
             check(text.isNotBlank() || images.isNotEmpty()) { "Keine Sprache erkannt" }
-            val r = provider.analyze(text, images, ZonedDateTime.now(ZoneId.of("Europe/Zurich")))
+            // A saved link: load the page and let the AI summarise it.
+            val link = if (images.isEmpty()) WebPage.linkOf(text) else null
+            val forAi = if (link == null) text else {
+                val page = WebPage.fetch(link)
+                val note = WebPage.withoutLink(text, link)
+                buildString {
+                    appendLine("Webseite: $link")
+                    if (page == null) appendLine("(Die Seite konnte nicht geladen werden. Nur aus der Adresse ableiten, nichts erfinden.)")
+                    else {
+                        if (page.title.isNotBlank()) appendLine("Seitentitel: ${page.title}")
+                        appendLine("Seiteninhalt:")
+                        appendLine(page.text)
+                    }
+                    if (note.isNotBlank()) appendLine("\nNotiz des Nutzers: $note")
+                }
+            }
+            val r = provider.analyze(forAi, images, ZonedDateTime.now(ZoneId.of("Europe/Zurich")))
             Store.update(id) {
                 it.copy(
+                    link = link,
                     title = r.titel,
                     summary = r.zusammenfassung,
                     category = r.kategorie,
