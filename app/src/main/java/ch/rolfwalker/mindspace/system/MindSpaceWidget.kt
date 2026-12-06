@@ -119,10 +119,10 @@ class MindSpaceCompactWidget : GlanceAppWidget() {
             ) {
                 Image(ImageProvider(R.drawable.ic_mindspace_logo), contentDescription = "Mind Space öffnen", modifier = GlanceModifier.size(30.dp))
             }
-            Tile("Notiz", R.drawable.art_note, NoteTint, ctx, "note", 26.dp, 10.sp, 14.dp)
-            Tile("Foto", R.drawable.art_photo, PhotoTint, ctx, "photo", 26.dp, 10.sp, 14.dp)
-            Tile("Sprache", R.drawable.art_voice, VoiceTint, ctx, "voice", 26.dp, 10.sp, 14.dp)
-            Tile("Ablage", R.drawable.art_clip, ClipTint, ctx, "clipboard", 26.dp, 10.sp, 14.dp)
+            Tile("Notiz", R.drawable.art_note, NoteTint, ctx, "note", 40.dp, 10.sp, 14.dp)
+            Tile("Foto", R.drawable.art_photo, PhotoTint, ctx, "photo", 40.dp, 10.sp, 14.dp)
+            Tile("Sprache", R.drawable.art_voice, VoiceTint, ctx, "voice", 40.dp, 10.sp, 14.dp)
+            Tile("Ablage", R.drawable.art_clip, ClipTint, ctx, "clipboard", 40.dp, 10.sp, 14.dp)
         }
     }
 }
