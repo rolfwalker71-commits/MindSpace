@@ -90,6 +90,7 @@ fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit, onRules: () -> 
             ReminderSection()
             RulesRow(onRules)
             CalendarSection(onDuplicates)
+            UpdateSection(ctx)
         }
     }
 }
