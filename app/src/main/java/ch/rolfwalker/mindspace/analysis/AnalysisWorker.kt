@@ -77,6 +77,9 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 val note = WebPage.withoutLink(text, link)
                 buildString {
                     appendLine("Webseite: $link")
+                    WebPage.urlDates(link).takeIf { it.isNotEmpty() }?.let {
+                        appendLine("Daten aus der Adresse (gewähltes Datum der Seite, z. B. Abfahrt/Anreise): ${it.joinToString(", ")}")
+                    }
                     if (page == null) appendLine("(Die Seite konnte nicht geladen werden. Nur aus der Adresse ableiten, nichts erfinden.)")
                     else {
                         if (page.title.isNotBlank()) appendLine("Seitentitel: ${page.title}")

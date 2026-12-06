@@ -33,6 +33,19 @@ object WebPage {
         return url.takeIf { text.length - m.value.length <= 300 }
     }
 
+    /**
+     * Dates carried by the address itself (shop and booking pages often keep the chosen date only in the query,
+     * e.g. sailDate=2028-04-11, while the page text says "Loading date...").
+     */
+    fun urlDates(url: String): List<String> = runCatching {
+        val query = java.net.URI(url).rawQuery.orEmpty()
+        query.split('&').mapNotNull { kv ->
+            val (k, v) = kv.split('=', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            val value = java.net.URLDecoder.decode(v, "UTF-8")
+            if (Regex("""\d{4}-\d{2}-\d{2}|\b\d{8}\b|\d{2}[./]\d{2}[./]\d{4}""").containsMatchIn(value)) "$k=$value" else null
+        }
+    }.getOrDefault(emptyList())
+
     /** The text without the link, e.g. the page title a browser adds when sharing. */
     fun withoutLink(text: String, url: String): String = text.replace(url, "").trim()
 
