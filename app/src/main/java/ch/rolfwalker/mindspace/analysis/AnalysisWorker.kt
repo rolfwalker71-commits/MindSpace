@@ -75,8 +75,11 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             check(text.isNotBlank() || images.isNotEmpty()) { "Keine Sprache erkannt" }
             // A saved link: load the page and let the AI summarise it.
             val link = if (images.isEmpty()) WebPage.linkOf(text) else null
+            var linkInfo = ""
             val forAi = if (link == null) text else {
-                val page = WebPage.fetch(link)
+                val fetched = WebPage.fetch(link)
+                val page = fetched.page
+                linkInfo = fetched.info
                 val note = WebPage.withoutLink(text, link)
                 buildString {
                     appendLine("Webseite: $link")
@@ -96,6 +99,7 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             Store.update(id) {
                 it.copy(
                     link = link,
+                    linkInfo = linkInfo,
                     title = r.titel,
                     summary = r.zusammenfassung,
                     category = r.kategorie,

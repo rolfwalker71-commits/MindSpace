@@ -190,6 +190,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clickable { runCatching { uri.openUri(url) } },
                 )
+                if (entry.linkInfo.isNotBlank()) Text(entry.linkInfo, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             entry.receipt?.let { r ->

@@ -96,6 +96,8 @@ data class Entry(
     val receipt: Receipt? = null,
     /** Web address of a saved link; the page is summarised in [summary]. */
     val link: String? = null,
+    /** What loading the linked page gave ("Seite geladen: ...", "HTTP 403 ..."), shown under the link. */
+    val linkInfo: String = "",
     val title: String = "",
     val summary: String = "",
     val category: String = "Sonstiges",

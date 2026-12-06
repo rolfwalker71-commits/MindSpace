@@ -9,7 +9,10 @@ import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 /** A web page reduced to what the AI needs: title and readable text. */
-data class Page(val title: String, val text: String)
+data class Page(val title: String, val text: String, val stops: Int = 0)
+
+/** Outcome of loading a link: the page (or null) and a short readable note for the entry. */
+data class Fetched(val page: Page?, val info: String)
 
 /**
  * Loads a linked web page so it can be summarised. The page text is fetched by the phone itself and only
@@ -49,32 +52,33 @@ object WebPage {
     /** The text without the link, e.g. the page title a browser adds when sharing. */
     fun withoutLink(text: String, url: String): String = text.replace(url, "").trim()
 
-    /** Null when the page cannot be loaded or is no HTML; the caller then analyses only the address. */
-    suspend fun fetch(url: String): Page? = withContext(Dispatchers.IO) {
+    /** The page is null when it cannot be loaded or is no HTML; the caller then analyses only the address. */
+    suspend fun fetch(url: String): Fetched = withContext(Dispatchers.IO) {
         runCatching {
             val u = java.net.URI(url)
-            val host = u.host ?: return@runCatching null
+            val host = u.host ?: return@runCatching Fetched(null, "Ungültige Adresse")
             // Only public web pages: no addresses inside the own network or on the phone itself.
             if (InetAddress.getAllByName(host).any { it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isAnyLocalAddress }) {
-                return@runCatching null
+                return@runCatching Fetched(null, "Nur öffentliche Webseiten werden geladen")
             }
             val req = Request.Builder().url(url)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) MindSpace/1.0")
                 .header("Accept-Language", "de-CH,de;q=0.9,en;q=0.7")
                 .build()
             client.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return@use null
+                if (!res.isSuccessful) return@use Fetched(null, "Seite nicht geladen: HTTP ${res.code} (die Seite blockiert oder verlangt eine Anmeldung)")
                 val type = res.header("Content-Type").orEmpty().lowercase()
-                if (!type.contains("html") && !type.contains("text/plain")) return@use null
-                val body = res.body ?: return@use null
+                if (!type.contains("html") && !type.contains("text/plain")) return@use Fetched(null, "Seite nicht geladen: kein HTML ($type)")
+                val body = res.body ?: return@use Fetched(null, "Seite nicht geladen: leere Antwort")
                 val src = body.source()
                 src.request(MAX_BYTES)
                 val html = src.buffer.clone().readString(
                     body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8,
                 ).take(MAX_BYTES.toInt())
-                parse(html)
+                val page = parse(html) ?: return@use Fetched(null, "Seite geladen (${html.length / 1000} kB), aber ohne lesbaren Inhalt")
+                Fetched(page, "Seite geladen: ${page.text.length} Zeichen" + (if (page.stops > 0) ", Reiseplan mit ${page.stops} Stationen" else ", kein Tag-für-Tag-Plan gefunden"))
             }
-        }.getOrNull()
+        }.getOrElse { Fetched(null, "Seite nicht geladen: ${it.javaClass.simpleName}${it.message?.let { m -> " ($m)" } ?: ""}".take(160)) }
     }
 
     private val stopRegex = Regex(""""name":"([^"]{1,90})"[^{}]{0,120}?"startDate":"(\d{4}-\d{2}-\d{2})","endDate":"(\d{4}-\d{2}-\d{2})"""")
@@ -134,7 +138,7 @@ object WebPage {
             .lines().map { it.replace(Regex("""\s+"""), " ").trim() }.filter { it.length > 1 }
             .joinToString("\n").take(MAX_CHARS - stops.take(8_000).length)
         if (title.isBlank() && text.isBlank()) return null
-        return Page(title.trim(), if (stops.isBlank()) text else text + "\n\n" + stops.take(8_000))
+        return Page(title.trim(), if (stops.isBlank()) text else text + "\n\n" + stops.take(8_000), stops = if (stops.isBlank()) 0 else stops.lines().size - 1)
     }
 
     private fun decode(s: String) = Html.fromHtml(s, Html.FROM_HTML_MODE_LEGACY).toString().trim()
