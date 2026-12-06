@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -85,6 +86,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ch.rolfwalker.mindspace.R
+import ch.rolfwalker.mindspace.core.AppLock
+import ch.rolfwalker.mindspace.core.SupportNotes
+import ch.rolfwalker.mindspace.core.SUPPORT
 import ch.rolfwalker.mindspace.core.CalendarAccess
 import ch.rolfwalker.mindspace.core.Capture
 import ch.rolfwalker.mindspace.core.Receipts
@@ -119,6 +123,7 @@ fun HomeScreen(
     onReceipts: () -> Unit = {},
     onCollections: () -> Unit = {},
     onAsk: () -> Unit = {},
+    onSupport: () -> Unit = {},
     selectedId: String? = null,
     startAction: String? = null,
     onActionDone: () -> Unit = {},
@@ -129,7 +134,14 @@ fun HomeScreen(
     var showAdd by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
 
-    val all = Store.entries.toList()
+    // Support entries behind the extra lock are shown masked: no title, text, tags, tasks or image reach the list, search or counters.
+    val all = Store.entries.map { e ->
+        if (AppLock.hides(ctx, e)) e.copy(
+            title = "Support-Eintrag (gesperrt)", summary = "", text = "", tags = emptyList(), imageFile = null, pages = emptyList(),
+            tasks = emptyList(), doneTasks = emptyList(), events = emptyList(), receipt = null, link = null, important = false,
+            status = STATUS_DONE, error = null,
+        ) else e
+    }
     val dayStart = remember {
         java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
@@ -289,6 +301,7 @@ fun HomeScreen(
                     item { AreaTile(Icons.Default.AutoAwesome, Blue, "Fragen", "An den Bestand", onAsk) }
                     item { AreaTile(Icons.Default.Today, Purple, "Heute", "$todayCount neu · $openTasks offen", onToday) }
                     item { AreaTile(Icons.Default.Event, Coral, "Termine", "$eventCount erkannt") { filter = "Mit Termin" } }
+                    item { AreaTile(Icons.Default.SupportAgent, Teal, "Support", "${all.count { it.category == SUPPORT }} Notizen", onSupport) }
                     item { AreaTile(Icons.Default.Receipt, Amber, "Belege", receiptLine, onReceipts) }
                     item { AreaTile(Icons.Default.Folder, Purple, "Sammlungen", "${ch.rolfwalker.mindspace.core.Collections.all.size} Projekte", onCollections) }
                     item { AreaTile(Icons.Default.CalendarMonth, Blue, "Kalender", if (calOk) "Abgleich aktiv" else "Zugriff erlauben", onSettings) }
@@ -445,7 +458,7 @@ private fun EntryRow(e: Entry, selected: Boolean, onClick: () -> Unit, onLongCli
             }
         }
         // Analysed by the AI: the three sparkles, top right of the card
-        if (e.status == STATUS_DONE) {
+        if (e.status == STATUS_DONE && !SupportNotes.localOnly(LocalContext.current, e)) {
             Icon(
                 Icons.Default.AutoAwesome, contentDescription = "Von der KI analysiert",
                 modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary,

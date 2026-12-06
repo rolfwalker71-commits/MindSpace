@@ -91,4 +91,51 @@ object Settings {
     fun deleteAudio(ctx: Context): Boolean = p(ctx).getBoolean("delete_audio", true)
 
     fun setDeleteAudio(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("delete_audio", on).apply()
+
+    /** App lock (fingerprint or device PIN) on/off. */
+    fun lockEnabled(ctx: Context): Boolean = p(ctx).getBoolean("lock_on", false)
+
+    fun setLockEnabled(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("lock_on", on).apply()
+
+    /** Minutes in the background before the lock applies again (0 = every time). */
+    fun lockMinutes(ctx: Context): Int = p(ctx).getInt("lock_min", 1)
+
+    fun setLockMinutes(ctx: Context, m: Int) = p(ctx).edit().putInt("lock_min", m).apply()
+
+    /** Hide the app preview in the app switcher and block screenshots (FLAG_SECURE) while the lock is on. */
+    fun secureWindow(ctx: Context): Boolean = p(ctx).getBoolean("secure_window", true)
+
+    fun setSecureWindow(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("secure_window", on).apply()
+
+    /** Entries of the category "Support" may be sent to the AI. Default off: they stay local, without AI analysis. */
+    fun supportAnalyze(ctx: Context): Boolean = p(ctx).getBoolean("support_ai", false)
+
+    fun setSupportAnalyze(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("support_ai", on).apply()
+
+    /** Entries of the category "Support" need an extra unlock (fingerprint or PIN) every time the app comes back. */
+    fun supportLocked(ctx: Context): Boolean = p(ctx).getBoolean("support_lock", false)
+
+    fun setSupportLocked(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("support_lock", on).apply()
+
+    /** Folder (SAF tree URI) the backups go to; empty = none chosen. */
+    fun backupTree(ctx: Context): String = p(ctx).getString("backup_tree", "").orEmpty()
+
+    fun setBackupTree(ctx: Context, uri: String) = p(ctx).edit().putString("backup_tree", uri).apply()
+
+    /** Backup password; kept encrypted (Keystore) so the automatic backup can run without asking. */
+    fun backupPassword(ctx: Context): String = Secrets.get(ctx, "backup_pw")
+
+    fun setBackupPassword(ctx: Context, pw: String) = Secrets.put(ctx, "backup_pw", pw)
+
+    /** Days between automatic backups; 0 = off. */
+    fun backupDays(ctx: Context): Int = p(ctx).getInt("backup_days", 0)
+
+    fun setBackupDays(ctx: Context, d: Int) = p(ctx).edit().putInt("backup_days", d).apply()
+
+    /** Time of the last successful backup (ms), 0 = never, and the last error (empty = none). */
+    fun backupLastAt(ctx: Context): Long = p(ctx).getLong("backup_last", 0L)
+
+    fun backupLastError(ctx: Context): String = p(ctx).getString("backup_err", "").orEmpty()
+
+    fun setBackupResult(ctx: Context, at: Long, error: String) = p(ctx).edit().putLong("backup_last", at).putString("backup_err", error).apply()
 }

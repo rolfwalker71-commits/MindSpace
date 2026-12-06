@@ -26,6 +26,11 @@ object Collections {
         if (file.exists()) runCatching { all.addAll(json.decodeFromString<List<Collection>>(file.readText())) }
     }
 
+    fun reload() {
+        all.clear()
+        if (file.exists()) runCatching { all.addAll(json.decodeFromString<List<Collection>>(file.readText())) }
+    }
+
     fun get(id: String): Collection? = all.firstOrNull { it.id == id }
 
     fun create(name: String): Collection {

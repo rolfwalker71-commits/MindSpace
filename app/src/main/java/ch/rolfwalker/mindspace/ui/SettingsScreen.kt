@@ -89,6 +89,8 @@ fun SettingsScreen(onBack: () -> Unit, onDuplicates: () -> Unit, onRules: () -> 
             CaptureSection()
             ReminderSection()
             RulesRow(onRules)
+            SecuritySection()
+            BackupSection()
             CalendarSection(onDuplicates)
             UpdateSection(ctx)
         }

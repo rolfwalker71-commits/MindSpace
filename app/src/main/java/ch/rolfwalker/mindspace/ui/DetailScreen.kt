@@ -19,7 +19,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import ch.rolfwalker.mindspace.core.AppLock
 import ch.rolfwalker.mindspace.core.CalendarAccess
+import ch.rolfwalker.mindspace.core.SUPPORT
+import ch.rolfwalker.mindspace.core.SupportNotes
+import ch.rolfwalker.mindspace.core.fragmentActivity
 import ch.rolfwalker.mindspace.core.LinkedEvent
 import ch.rolfwalker.mindspace.core.Settings
 import ch.rolfwalker.mindspace.core.REMINDER_DONE
@@ -45,6 +49,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -82,6 +87,10 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
     val entry = Store.entries.firstOrNull { it.id == id }
     LaunchedEffect(entry == null) { if (entry == null) onBack() }
     if (entry == null) return
+    if (AppLock.hides(ctx, entry)) {
+        SupportGate(showBack, onBack)
+        return
+    }
 
     val color = categoryColor(entry.category)
     val bitmaps = remember(entry.imageFile, entry.pages) {
@@ -158,7 +167,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
                     Text(entry.tags.joinToString("  ") { "#$it" }, color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
                 }
             }
-            if (entry.status == ch.rolfwalker.mindspace.core.STATUS_DONE) {
+            if (entry.status == ch.rolfwalker.mindspace.core.STATUS_DONE && !SupportNotes.localOnly(ctx, entry)) {
                 Icon(
                     Icons.Default.AutoAwesome, contentDescription = "Von der KI analysiert",
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(26.dp), tint = Color.White,
@@ -169,6 +178,10 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
                 Text(entry.error ?: "Analyse fehlgeschlagen", color = MaterialTheme.colorScheme.error)
             }
             if (entry.summary.isNotBlank()) Text(entry.summary)
+            if (SupportNotes.looksLikeSecret(entry)) {
+                WarnBanner("Sieht nach einem Passwort oder Schlüssel aus. Bitte im Passwortmanager speichern und hier entfernen.")
+            }
+            if (entry.category == SUPPORT) SupportBlock(entry)
             entry.duplicateOf?.let { oid -> Store.get(oid)?.let { other -> DuplicateBanner(entry, other, onOpen, onBack) } }
             entry.link?.let { url ->
                 val uri = androidx.compose.ui.platform.LocalUriHandler.current
@@ -236,6 +249,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, showBack: Boolean = true, onOpe
                 Block { Text(entry.text, fontSize = 13.sp) }
             }
 
+            CategoryBlock(entry)
             CollectionsBlock(entry)
             SimilarBlock(entry, onOpen)
 
@@ -661,6 +675,78 @@ private fun SimilarBlock(entry: ch.rolfwalker.mindspace.core.Entry, onOpen: (Str
                 Text(o.category + if (o.tags.isNotEmpty()) " · " + o.tags.joinToString(" ") { "#$it" } else "", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SupportGate(showBack: Boolean, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Support") },
+                navigationIcon = { if (showBack) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") } },
+            )
+        },
+    ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Dieser Support-Eintrag ist gesperrt.", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = {
+                ctx.fragmentActivity()?.let { a -> AppLock.authenticate(a, "Support-Einträge entsperren", onOk = { AppLock.supportUnlocked = true }) }
+            }) { Text("Entsperren") }
+        }
+    }
+}
+
+@Composable
+private fun WarnBanner(text: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+        Text(text, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 13.sp)
+    }
+}
+
+/** Customer field and the AI notice of a support note. */
+@Composable
+private fun SupportBlock(entry: ch.rolfwalker.mindspace.core.Entry) {
+    val ctx = LocalContext.current
+    Section("Support")
+    Block {
+        var customer by remember(entry.id) { mutableStateOf(entry.customer) }
+        androidx.compose.material3.OutlinedTextField(
+            value = customer, onValueChange = { customer = it; Store.update(entry.id) { e -> e.copy(customer = it.trim()) } },
+            label = { Text("Kunde") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+        if (SupportNotes.localOnly(ctx, entry)) {
+            Text(
+                "Diese Notiz bleibt lokal und wird nicht an die KI gesendet (Einstellungen: Support-Notizen analysieren).",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { Store.update(entry.id) { it.copy(aiAllowed = true) }; Analysis.enqueue(ctx, entry.id) }) {
+                Text("Nur diese Notiz analysieren")
+            }
+        }
+    }
+}
+
+private val CATEGORIES = listOf("Termin", "Aufgabe", "Idee", "Rezept", "Einkauf", "Kontakt", "Wissen", "Beleg", "Support", "Sonstiges")
+
+@Composable
+private fun CategoryBlock(entry: ch.rolfwalker.mindspace.core.Entry) {
+    Section("Kategorie")
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CATEGORIES.forEach { c ->
+            androidx.compose.material3.FilterChip(
+                selected = entry.category == c,
+                onClick = { Store.update(entry.id) { it.copy(category = c) } },
+                label = { Text(c) },
+            )
         }
     }
 }

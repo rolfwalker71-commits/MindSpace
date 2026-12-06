@@ -1,7 +1,9 @@
 package ch.rolfwalker.mindspace.analysis
 
 import android.content.Context
+import ch.rolfwalker.mindspace.core.AppLock
 import ch.rolfwalker.mindspace.core.CalendarAccess
+import ch.rolfwalker.mindspace.core.SupportNotes
 import ch.rolfwalker.mindspace.core.Collection
 import ch.rolfwalker.mindspace.core.Collections
 import ch.rolfwalker.mindspace.core.Entry
@@ -36,7 +38,7 @@ Regeln: Nur aus den gelieferten Daten, nichts dazuerfinden. Kein Markdown ausser
     /** Builds the summary and stores it in the collection. Throws with a readable message on failure. */
     suspend fun refresh(ctx: Context, id: String) {
         val col = Collections.get(id) ?: return
-        val entries = Collections.entriesOf(id).sortedBy { it.createdAt }
+        val entries = Collections.entriesOf(id).filter { !SupportNotes.localOnly(ctx, it) && !AppLock.hides(ctx, it) }.sortedBy { it.createdAt }
         require(entries.isNotEmpty()) { "Die Sammlung ist noch leer." }
         val provider = Providers.current(ctx)
         require(provider.key.isNotBlank()) { "Kein API-Key hinterlegt. Bitte in den Einstellungen eintragen." }

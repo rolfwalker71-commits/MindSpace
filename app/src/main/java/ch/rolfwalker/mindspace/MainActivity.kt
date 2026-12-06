@@ -2,7 +2,7 @@ package ch.rolfwalker.mindspace
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import ch.rolfwalker.mindspace.core.AppLock
 import ch.rolfwalker.mindspace.core.Store
+import ch.rolfwalker.mindspace.ui.LockScreen
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,9 +46,10 @@ import ch.rolfwalker.mindspace.ui.CollectionsScreen
 import ch.rolfwalker.mindspace.ui.ReceiptsScreen
 import ch.rolfwalker.mindspace.ui.RulesScreen
 import ch.rolfwalker.mindspace.ui.SettingsScreen
+import ch.rolfwalker.mindspace.ui.SupportScreen
 import ch.rolfwalker.mindspace.ui.TodayScreen
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     companion object {
         /** Entry id to open (from a reminder notification). */
         const val EXTRA_OPEN = "open"
@@ -70,7 +73,23 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         request = parse(intent)
         if (savedInstanceState == null) action = intent.getStringExtra(EXTRA_ACTION)
-        setContent { MindSpaceTheme { App(request, action, { request = null }, { action = null }) } }
+        AppLock.applyWindow(this)
+        setContent {
+            MindSpaceTheme {
+                if (AppLock.locked) LockScreen() else App(request, action, { request = null }, { action = null })
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppLock.onStart(this)
+        AppLock.applyWindow(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppLock.onStop(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -125,6 +144,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
             }
             "duplicates" -> Centered { DuplicatesScreen(onBack = { screen = dupBack }) }
             "receipts" -> Centered { ReceiptsScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "receipts"; screen = "detail" }) }
+            "support" -> Centered { SupportScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "support"; screen = "detail" }) }
             "ask" -> Centered { AskScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "ask"; screen = "detail" }) }
             "today" -> Centered { TodayScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "today"; screen = "detail" }) }
             else -> {
@@ -137,6 +157,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
                         onReceipts = { screen = "receipts" },
                         onCollections = { screen = "collections" },
                         onAsk = { screen = "ask" },
+                        onSupport = { screen = "support" },
                         selectedId = if (wide) openId.ifBlank { null } else null,
                         startAction = action,
                         onActionDone = actionDone,

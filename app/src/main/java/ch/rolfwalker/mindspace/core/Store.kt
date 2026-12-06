@@ -24,6 +24,15 @@ object Store {
         }
     }
 
+    /** Re-reads data.json after a restore. */
+    fun reload() {
+        val f = File(dir, "data.json")
+        val list = if (f.exists()) runCatching { json.decodeFromString<List<Entry>>(f.readText()) }.getOrDefault(emptyList()) else emptyList()
+        entries.clear()
+        entries.addAll(list)
+        onChange?.invoke()
+    }
+
     fun get(id: String): Entry? = entries.firstOrNull { it.id == id }
 
     fun imageFile(name: String): File = File(File(dir, "images"), name)

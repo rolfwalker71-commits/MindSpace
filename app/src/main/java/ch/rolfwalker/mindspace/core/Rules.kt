@@ -18,6 +18,11 @@ object Rules {
         if (file.exists()) runCatching { all.addAll(json.decodeFromString<List<Rule>>(file.readText())) }
     }
 
+    fun reload() {
+        all.clear()
+        if (file.exists()) runCatching { all.addAll(json.decodeFromString<List<Rule>>(file.readText())) }
+    }
+
     fun add(r: Rule) { all.add(r.copy(id = UUID.randomUUID().toString())); save() }
 
     fun update(id: String, change: (Rule) -> Rule) {

@@ -1,7 +1,9 @@
 package ch.rolfwalker.mindspace.analysis
 
 import android.content.Context
+import ch.rolfwalker.mindspace.core.AppLock
 import ch.rolfwalker.mindspace.core.CalendarAccess
+import ch.rolfwalker.mindspace.core.SupportNotes
 import ch.rolfwalker.mindspace.core.Entry
 import ch.rolfwalker.mindspace.core.Receipts
 import ch.rolfwalker.mindspace.core.STATUS_DONE
@@ -74,11 +76,12 @@ Regeln:
     }
 
     /** Best entries for the question, best first. Pending and failed entries are not searched. */
-    fun findEntries(question: String, previous: String? = null): List<Entry> {
+    fun findEntries(ctx: Context, question: String, previous: String? = null): List<Entry> {
         var q = words(question)
         if (q.size < 2 && previous != null) q = (q + words(previous)).distinct()
         if (q.isEmpty()) return emptyList()
         return Store.entries.filter { it.status == STATUS_DONE }
+            .filter { !SupportNotes.localOnly(ctx, it) && !AppLock.hides(ctx, it) }
             .map { it to score(it, q) }.filter { it.second > 0 }
             .sortedByDescending { it.second }.take(MAX_ENTRIES).map { it.first }
     }
@@ -194,7 +197,7 @@ Regeln:
         val provider = Providers.current(ctx)
         require(provider.key.isNotBlank()) { "Kein API-Key hinterlegt. Bitte in den Einstellungen eintragen." }
         val (entries, events, free) = withContext(Dispatchers.IO) {
-            Triple(findEntries(question, previous?.first), findEvents(ctx, question), freeTimeLine(ctx, question))
+            Triple(findEntries(ctx, question, previous?.first), findEvents(ctx, question), freeTimeLine(ctx, question))
         }
         // Nothing found and nothing computed: no need to bother the provider.
         if (entries.isEmpty() && events.isEmpty() && free == null) {

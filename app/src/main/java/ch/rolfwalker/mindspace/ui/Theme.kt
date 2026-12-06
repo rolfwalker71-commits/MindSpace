@@ -3,6 +3,7 @@ package ch.rolfwalker.mindspace.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Inbox
@@ -44,6 +45,7 @@ fun categoryColor(category: String): Color = when (category) {
     "Kontakt" -> Color(0xFF3B6D11)
     "Wissen" -> Color(0xFF3C3489)
     "Beleg" -> Coral
+    "Support" -> Color(0xFF0F6E7A)
     else -> Color(0xFF5F5E5A)
 }
 
@@ -56,6 +58,7 @@ fun categoryIcon(category: String): ImageVector = when (category) {
     "Kontakt" -> Icons.Default.Person
     "Wissen" -> Icons.Default.Description
     "Beleg" -> Icons.Default.Receipt
+    "Support" -> Icons.Default.SupportAgent
     else -> Icons.Default.Inbox
 }
 

@@ -5,6 +5,8 @@ import kotlinx.serialization.Serializable
 
 const val STATUS_PENDING = "pending"
 const val STATUS_DONE = "done"
+/** Category for customer information; stays local unless "Support-Notizen analysieren" is on. */
+const val SUPPORT = "Support"
 const val STATUS_FAILED = "failed"
 
 /** Confidence below this value marks an event as uncertain (see PROMPT.md, "Unsichere Ergebnisse"). */
@@ -104,6 +106,10 @@ data class Entry(
     /** Collections (projects) this entry belongs to; an entry can be in several. */
     val collectionIds: List<String> = emptyList(),
     val important: Boolean = false,
+    /** Customer of a support note; the customer view groups by it. */
+    val customer: String = "",
+    /** The user allowed this one support note to be analysed by the AI although the general switch is off. */
+    val aiAllowed: Boolean = false,
     /** Calendar a rule assigned for new events of this entry; beats the keyword suggestion. */
     val targetCalendarId: Long? = null,
     /** Set after analysis when this entry looks like an already stored one; the user decides what to do. */

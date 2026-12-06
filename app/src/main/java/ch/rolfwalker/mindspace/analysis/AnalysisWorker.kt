@@ -10,6 +10,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import ch.rolfwalker.mindspace.core.STATUS_DONE
+import ch.rolfwalker.mindspace.core.SUPPORT
+import ch.rolfwalker.mindspace.core.SupportNotes
 import ch.rolfwalker.mindspace.core.Rules
 import ch.rolfwalker.mindspace.core.Settings
 import ch.rolfwalker.mindspace.core.Similar
@@ -35,6 +37,20 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val id = inputData.getString("id") ?: return Result.failure()
         val entry = Store.get(id) ?: return Result.success()
+        if (SupportNotes.blocksAi(applicationContext, entry)) {
+            // Customer information stays local: no AI call, the note is only categorised.
+            Store.update(id) {
+                it.copy(
+                    category = SUPPORT,
+                    title = it.title.ifBlank {
+                        // Never let a password end up in the title that shows in the list.
+                        if (SupportNotes.looksLikeSecret(it)) "Support-Notiz" else it.text.lineSequence().firstOrNull().orEmpty().take(60)
+                    },
+                    status = STATUS_DONE, error = null,
+                )
+            }
+            return Result.success()
+        }
         val provider = Providers.current(applicationContext)
         if (provider.key.isBlank()) {
             fail(id, "Kein API-Key hinterlegt. Bitte in den Einstellungen eintragen.")

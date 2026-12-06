@@ -17,6 +17,7 @@ class MindSpaceApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        ch.rolfwalker.mindspace.core.AppLock.init(this)
         ch.rolfwalker.mindspace.core.Collections.init(this)
         ch.rolfwalker.mindspace.core.Rules.init(this)
         Store.onChange = {
