@@ -33,6 +33,9 @@ object Analysis {
     }
 }
 
+/** Events from a linked web page are offers or plans, never confirmed bookings: always only a suggestion to check. */
+private const val LINK_MAX_CONFIDENCE = 0.6
+
 class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val id = inputData.getString("id") ?: return Result.failure()
@@ -97,7 +100,7 @@ class AnalysisWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                     summary = r.zusammenfassung,
                     category = r.kategorie,
                     tags = r.tags,
-                    events = r.termine,
+                    events = if (link != null) r.termine.map { ev -> ev.copy(confidence = minOf(ev.confidence, LINK_MAX_CONFIDENCE)) } else r.termine,
                     tasks = r.aufgaben,
                     reminderSuggestions = withPaymentDeadline(r),
                     receipt = r.beleg,

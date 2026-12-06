@@ -77,7 +77,47 @@ object WebPage {
         }.getOrNull()
     }
 
+    private val stopRegex = Regex(""""name":"([^"]{1,90})"[^{}]{0,120}?"startDate":"(\d{4}-\d{2}-\d{2})","endDate":"(\d{4}-\d{2}-\d{2})"""")
+
+    /**
+     * Day-by-day plans (cruise itineraries, programmes) often exist only as JSON inside script blocks that are
+     * rendered client-side. Objects with name + startDate/endDate (and optional arrival/departure time, languages,
+     * currencies, description) become plain lines. Empty when the page has no such data.
+     */
+    internal fun embeddedStops(html: String): String {
+        val src = html.replace("\\\"", "\"")
+        val hits = stopRegex.findAll(src).toList()
+        if (hits.size < 2) return ""
+        fun field(window: String, re: String) = Regex(re).find(window)?.groupValues?.get(1)
+        val seen = HashSet<String>()
+        val lines = hits.mapIndexedNotNull { i, m ->
+            val (name, from, to) = m.destructured
+            if (!seen.add("$name|$from|$to")) return@mapIndexedNotNull null
+            val end = if (i + 1 < hits.size) hits[i + 1].range.first else minOf(src.length, m.range.last + 4000)
+            val w = src.substring(m.range.last, minOf(end, m.range.last + 4000))
+            val arrive = field(w, """"arrivalTime":"(\d{2}:\d{2})""")
+            val depart = field(w, """"departureTime":"(\d{2}:\d{2})""")
+            val activity = field(w, """"activity":"(\w+)"""")
+            val lang = Regex(""""languages":\[(.*?)]""").find(w)?.groupValues?.get(1)
+                ?.let { Regex(""""name":"([^"]+)"""").findAll(it).joinToString(", ") { r -> r.groupValues[1] } }
+            val cur = Regex(""""currencies":\[(.*?)]""").find(w)?.groupValues?.get(1)
+                ?.let { Regex(""""name":"([^"]+)"""").findAll(it).joinToString(", ") { r -> r.groupValues[1] } }
+            val desc = field(w, """"description":"([^"]{20,600})"""")
+            buildString {
+                append(if (from == to) from else "$from bis $to").append(" | ").append(name)
+                if (activity != null) append(" | ").append(activity)
+                if (arrive != null) append(" | Ankunft $arrive")
+                if (depart != null) append(" | Abfahrt $depart")
+                if (!lang.isNullOrBlank()) append(" | Sprache: $lang")
+                if (!cur.isNullOrBlank()) append(" | Währung: $cur")
+                if (desc != null) append(" | ").append(desc.take(300))
+            }
+        }
+        return if (lines.size < 2) "" else "Reiseplan (Tag für Tag, aus den Daten der Seite):\n" + lines.joinToString("\n")
+    }
+
     internal fun parse(html: String): Page? {
+        val stops = embeddedStops(html)
         fun meta(name: String): String? =
             Regex("""<meta[^>]+(?:property|name)=["']$name["'][^>]*content=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
                 .find(html)?.groupValues?.get(1)?.let { decode(it) }?.takeIf { it.isNotBlank() }
@@ -92,9 +132,9 @@ object WebPage {
             .replace(Regex("""<(br|/p|/div|/li|/h\d|/tr)\b[^>]*>""", RegexOption.IGNORE_CASE), "\n")
         val text = decode(body.replace(Regex("""<[^>]+>"""), " "))
             .lines().map { it.replace(Regex("""\s+"""), " ").trim() }.filter { it.length > 1 }
-            .joinToString("\n").take(MAX_CHARS)
+            .joinToString("\n").take(MAX_CHARS - stops.take(8_000).length)
         if (title.isBlank() && text.isBlank()) return null
-        return Page(title.trim(), text)
+        return Page(title.trim(), if (stops.isBlank()) text else text + "\n\n" + stops.take(8_000))
     }
 
     private fun decode(s: String) = Html.fromHtml(s, Html.FROM_HTML_MODE_LEGACY).toString().trim()
