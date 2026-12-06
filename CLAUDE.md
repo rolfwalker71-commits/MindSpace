@@ -27,7 +27,7 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 ```
 
 - Version steht in `app/build.gradle.kts` (`versionName`, `versionCode` = `yyyymmddNN`). Config Cache ist aktiv.
-- APK-Ablage: fertige APKs kommen in den Projektordner `apk/` (nicht lose in den übergeordneten `Android/`-Ordner), Name `<Name>-<Version>-<versionCode>.apk`, z. B. `androidMindSpace-0.1-2026120601.apk`. Vorlagen: `../androidLeafdoc/scripts/release.sh` (Build, APK nach `apk/`, Tag, GitHub-Release mit APK + `icon.png`) und `../AndroidNutrisight/scripts/build-apk.sh`. In diesem Projekt gibt es `scripts/` und eine Signierung (`keystore.properties`) noch nicht.
+- APK-Ablage: fertige APKs kommen in den Projektordner `apk/` (steht in `.gitignore`, die APKs hängen nur als Release-Assets) (nicht lose in den übergeordneten `Android/`-Ordner), Name `<Name>-<Version>-<versionCode>.apk`, z. B. `androidMindSpace-0.1-2026120601.apk`. Vorlagen: `../androidLeafdoc/scripts/release.sh` (Build, APK nach `apk/`, Tag, GitHub-Release mit APK + `icon.png`) und `../AndroidNutrisight/scripts/build-apk.sh`. In diesem Projekt gibt es `scripts/` und eine Signierung (`keystore.properties`) noch nicht.
 
 ## Architektur
 

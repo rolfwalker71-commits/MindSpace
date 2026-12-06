@@ -10,3 +10,5 @@ keystore.properties
 *.jks
 *.keystore
 .claude/
+# fertige APKs: lokal in apk/, veröffentlicht als Release-Asset, nicht im Repo
+apk/
