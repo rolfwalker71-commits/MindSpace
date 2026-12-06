@@ -10,5 +10,6 @@ class BootReceiver : BroadcastReceiver() {
         ScreenshotWatch.schedule(ctx)
         Reminders.rearm(ctx)
         DailySummary.schedule(ctx)
+        WeeklySummary.schedule(ctx)
     }
 }

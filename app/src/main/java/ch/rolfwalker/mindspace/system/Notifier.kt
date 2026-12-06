@@ -12,6 +12,7 @@ object Notifier {
     const val CH_SCREENSHOT = "screenshots"
     const val CH_REMINDER = "reminders"
     const val CH_DAILY = "daily"
+    const val CH_WEEKLY = "weekly"
 
     fun ensureChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -21,6 +22,8 @@ object Notifier {
             .apply { description = "Erinnerungen an Fristen und Zeitpunkte" })
         nm.createNotificationChannel(NotificationChannel(CH_DAILY, "Tägliche Zusammenfassung", NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = "Aufgaben, Erinnerungen und Termine des Tages" })
+        nm.createNotificationChannel(NotificationChannel(CH_WEEKLY, "Wochenvorschau", NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { description = "Sonntagabend: Termine und Engpässe der kommenden Woche" })
     }
 
     fun canPost(ctx: Context): Boolean =

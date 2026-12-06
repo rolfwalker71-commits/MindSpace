@@ -114,6 +114,13 @@
             android:name=".system.ScreenshotJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".system.NextEventsWidgetReceiver" android:exported="true" android:label="Mind Space: Nächste Termine">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_next" />
+        </receiver>
+        <receiver android:name=".system.WeeklyReceiver" android:exported="false" />
         <receiver android:name=".system.ScreenshotActionReceiver" android:exported="false" />
         <receiver android:name=".system.ReminderReceiver" android:exported="false" />
         <receiver android:name=".system.DailyReceiver" android:exported="false" />

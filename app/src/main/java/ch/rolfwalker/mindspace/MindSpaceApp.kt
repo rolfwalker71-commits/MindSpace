@@ -27,5 +27,6 @@ class MindSpaceApp : Application() {
         Notifier.ensureChannels(this)
         ScreenshotWatch.schedule(this)
         DailySummary.schedule(this)
+        ch.rolfwalker.mindspace.system.WeeklySummary.schedule(this)
     }
 }

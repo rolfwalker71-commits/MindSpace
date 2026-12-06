@@ -547,6 +547,7 @@ private fun LinkedEventBlock(entryId: String, link: LinkedEvent) {
         value = withContext(Dispatchers.IO) { CalendarAccess.resolve(ctx, link) }
     }
     var checked by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
     // the event id may have changed through sync: keep the link up to date
     LaunchedEffect(found) {
         val f = found
@@ -568,10 +569,12 @@ private fun LinkedEventBlock(entryId: String, link: LinkedEvent) {
                 OutlinedButton(onClick = {
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, CalendarAccess.eventUri(f.eventId))) }
                 }) { Text("Öffnen") }
+                OutlinedButton(onClick = { moving = true }) { Text("Verschieben …") }
             }
             OutlinedButton(onClick = { Store.update(entryId) { e -> e.copy(linkedEvents = e.linkedEvents - link) } }) { Text("Lösen") }
         }
     }
+    if (moving) found?.let { f -> MoveEventDialog(f, onDismiss = { moving = false }, onMoved = { moving = false }) }
 }
 
 /** Manual link: pick one of the upcoming (and last week's) events. */

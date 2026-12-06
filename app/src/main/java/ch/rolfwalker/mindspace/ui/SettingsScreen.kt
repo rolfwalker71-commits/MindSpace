@@ -10,6 +10,7 @@ import ch.rolfwalker.mindspace.system.DailySummary
 import ch.rolfwalker.mindspace.system.Notifier
 import ch.rolfwalker.mindspace.system.Reminders
 import ch.rolfwalker.mindspace.system.ScreenshotWatch
+import ch.rolfwalker.mindspace.system.WeeklySummary
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -173,6 +174,25 @@ private fun ReminderSection() {
                 DailySummary.schedule(ctx)
             }, minutes / 60, minutes % 60, true).show()
         }) { Text("Uhrzeit: %02d:%02d".format(minutes / 60, minutes % 60)) }
+    }
+    var weekly by remember { mutableStateOf(Settings.weeklyEnabled(ctx)) }
+    val weeklyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        weekly = Notifier.canPost(ctx)
+        Settings.setWeeklyEnabled(ctx, weekly)
+        WeeklySummary.schedule(ctx)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Wochenvorschau am Sonntagabend")
+            Text(
+                "Sonntag um 18:00: Anzahl Termine, der vollste Tag und Überschneidungen der kommenden Woche, lokal berechnet. Es geht nichts an die KI.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Switch(checked = weekly, onCheckedChange = { want ->
+            if (want && !Notifier.canPost(ctx)) weeklyLauncher.launch(Notifier.notificationPermissions())
+            else { weekly = want; Settings.setWeeklyEnabled(ctx, want); WeeklySummary.schedule(ctx) }
+        })
     }
     var freeMin by remember { mutableStateOf(Settings.freeMinutes(ctx)) }
     Text("Freie Zeit finden: Mindestdauer", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
