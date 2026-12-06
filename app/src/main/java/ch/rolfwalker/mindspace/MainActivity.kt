@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import ch.rolfwalker.mindspace.ui.AskScreen
 import ch.rolfwalker.mindspace.ui.DetailScreen
 import ch.rolfwalker.mindspace.ui.DuplicatesScreen
 import ch.rolfwalker.mindspace.ui.HomeScreen
@@ -124,6 +125,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
             }
             "duplicates" -> Centered { DuplicatesScreen(onBack = { screen = dupBack }) }
             "receipts" -> Centered { ReceiptsScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "receipts"; screen = "detail" }) }
+            "ask" -> Centered { AskScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "ask"; screen = "detail" }) }
             "today" -> Centered { TodayScreen(onBack = { screen = "home" }, onOpen = { openId = it; back = "today"; screen = "detail" }) }
             else -> {
                 val home: @Composable () -> Unit = {
@@ -134,6 +136,7 @@ private fun App(request: Pair<String, String>?, action: String?, consumed: () ->
                         onDuplicates = { dupBack = "home"; screen = "duplicates" },
                         onReceipts = { screen = "receipts" },
                         onCollections = { screen = "collections" },
+                        onAsk = { screen = "ask" },
                         selectedId = if (wide) openId.ifBlank { null } else null,
                         startAction = action,
                         onActionDone = actionDone,

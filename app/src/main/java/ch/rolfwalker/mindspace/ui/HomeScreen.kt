@@ -106,6 +106,7 @@ fun HomeScreen(
     onDuplicates: () -> Unit,
     onReceipts: () -> Unit = {},
     onCollections: () -> Unit = {},
+    onAsk: () -> Unit = {},
     selectedId: String? = null,
     startAction: String? = null,
     onActionDone: () -> Unit = {},
@@ -260,6 +261,7 @@ fun HomeScreen(
             item {
                 // Equal-size areas in one scrollable row: more areas (Belege, Sammlungen, Fragen) just add tiles.
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
+                    item { AreaTile(Icons.Default.AutoAwesome, Blue, "Fragen", "An den Bestand", onAsk) }
                     item { AreaTile(Icons.Default.Today, Purple, "Heute", "$todayCount neu · $openTasks offen", onToday) }
                     item { AreaTile(Icons.Default.Event, Coral, "Termine", "$eventCount erkannt") { filter = "Mit Termin" } }
                     item { AreaTile(Icons.Default.Receipt, Amber, "Belege", receiptLine, onReceipts) }
