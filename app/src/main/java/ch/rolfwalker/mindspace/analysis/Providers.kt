@@ -59,7 +59,7 @@ interface Provider {
     suspend fun analyze(text: String, images: List<ByteArray>, now: ZonedDateTime): AnalysisResult
 
     /** Free text answer for a system and a user message (collection summaries). Text only, no images. */
-    suspend fun complete(system: String, user: String): String
+    suspend fun complete(system: String, user: String, maxTokens: Int = 2500): String
 
     /** Speech to text for voice notes. Providers without audio input say so. */
     suspend fun transcribe(audio: ByteArray, mime: String): String =
@@ -68,7 +68,7 @@ interface Provider {
 
 private val client = OkHttpClient.Builder()
     .connectTimeout(30, TimeUnit.SECONDS)
-    .readTimeout(120, TimeUnit.SECONDS)
+    .readTimeout(240, TimeUnit.SECONDS)
     .build()
 private val JSON_TYPE = "application/json".toMediaType()
 private val parser = Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }
@@ -127,7 +127,7 @@ class GeminiProvider(override val key: String, private val model: String) : Prov
             .jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
         return parseResult(out)
     }
-    override suspend fun complete(system: String, user: String): String {
+    override suspend fun complete(system: String, user: String, maxTokens: Int): String {
         val body = buildJsonObject {
             putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", system) } } }
             putJsonArray("contents") { addJsonObject { putJsonArray("parts") { addJsonObject { put("text", user) } } } }
@@ -200,7 +200,7 @@ class OpenAiProvider(override val key: String, private val model: String) : Prov
         val out = resp["choices"]!!.jsonArray[0].jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content
         return parseResult(out)
     }
-    override suspend fun complete(system: String, user: String): String {
+    override suspend fun complete(system: String, user: String, maxTokens: Int): String {
         val body = buildJsonObject {
             put("model", model)
             putJsonArray("messages") {
@@ -260,10 +260,10 @@ class ClaudeProvider(override val key: String, private val model: String) : Prov
         return parseResult(out)
     }
 
-    override suspend fun complete(system: String, user: String): String {
+    override suspend fun complete(system: String, user: String, maxTokens: Int): String {
         val body = buildJsonObject {
             put("model", model)
-            put("max_tokens", 2500)
+            put("max_tokens", maxTokens)
             put("system", system)
             putJsonArray("messages") { addJsonObject { put("role", "user"); put("content", user) } }
         }

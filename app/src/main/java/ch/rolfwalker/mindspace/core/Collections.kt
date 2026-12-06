@@ -86,7 +86,14 @@ object Collections {
         lines += "" to false
         if (c.summary.isNotBlank()) {
             lines += "Zusammenfassung" to true
-            c.summary.lines().forEach { lines += it to false }
+            c.summary.lines().forEach { l ->
+                val t = l.trim()
+                lines += when {
+                    ch.rolfwalker.mindspace.analysis.CollectionSummary.isHeading(t) -> t to true
+                    t.startsWith("**") && t.endsWith("**") && t.length > 4 -> t.removeSurrounding("**") to true
+                    else -> l to false
+                }
+            }
             lines += "" to false
         }
         if (events.isNotEmpty()) {
@@ -107,7 +114,7 @@ object Collections {
 
         // The PDF canvas cannot draw colour emojis, so they are left out there.
         fun plain(t: String) = t.filter { ch -> !(ch.isSurrogate() || ch.code in 0x2600..0x27BF || ch.code == 0xFE0F || ch.code == 0x200D || ch.code in 0x2B00..0x2BFF || ch.code == 0x23F3) }
-            .replace(Regex(" {2,}"), " ").trimEnd()
+            .replace("**", "").replace(Regex(" {2,}"), " ").trimEnd()
         for (i in lines.indices) lines[i] = plain(lines[i].first) to lines[i].second
         val pdf = PdfDocument()
         val normal = Paint().apply { textSize = 11f; isAntiAlias = true }

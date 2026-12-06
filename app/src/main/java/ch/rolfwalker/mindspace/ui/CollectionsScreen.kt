@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -337,12 +338,9 @@ private fun SummaryCard(col: ch.rolfwalker.mindspace.core.Collection, hasEntries
         }
         if (col.summary.isNotBlank()) {
             var expanded by remember { mutableStateOf(false) }
-            val long = col.summary.lines().size > 6
-            Text(
-                col.summary, fontSize = 14.sp, color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = if (expanded || !long) Int.MAX_VALUE else 6,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
+            val allLines = col.summary.lines()
+            val long = allLines.size > 16
+            SummaryBody(if (expanded || !long) allLines else allLines.take(16), MaterialTheme.colorScheme.onPrimaryContainer)
             if (long) {
                 Text(
                     if (expanded) "Weniger anzeigen" else "Mehr anzeigen", fontSize = 13.sp, fontWeight = FontWeight.Medium,
@@ -366,6 +364,39 @@ private fun SummaryCard(col: ch.rolfwalker.mindspace.core.Collection, hasEntries
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onRefresh, enabled = !busy) { Text(if (col.summary.isBlank()) "Zusammenfassen" else "Aktualisieren") }
                 if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+        }
+    }
+}
+
+/** Renders the structured collection summary: section headings, block titles ("**Titel**"), bullet lines, plain text. */
+@Composable
+private fun SummaryBody(lines: List<String>, color: androidx.compose.ui.graphics.Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        lines.forEach { raw ->
+            val t = raw.trim()
+            when {
+                t.isEmpty() -> Spacer(Modifier.height(4.dp))
+                CollectionSummary.isHeading(t) -> Text(t, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.padding(top = 10.dp))
+                t.startsWith("**") && t.endsWith("**") && t.length > 4 ->
+                    Text(t.removeSurrounding("**"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.padding(top = 6.dp))
+                t.startsWith("- ") -> {
+                    val body = t.removePrefix("- ")
+                    val label = Regex("""^([^:]{1,40}):\s+(.*)$""").find(body)
+                    Row(Modifier.padding(start = 4.dp)) {
+                        Text("•  ", fontSize = 14.sp, color = color)
+                        if (label != null) Text(
+                            androidx.compose.ui.text.buildAnnotatedString {
+                                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Medium))
+                                append(label.groupValues[1] + ": ")
+                                pop()
+                                append(label.groupValues[2])
+                            },
+                            fontSize = 14.sp, color = color,
+                        ) else Text(body, fontSize = 14.sp, color = color)
+                    }
+                }
+                else -> Text(t, fontSize = 14.sp, color = color)
             }
         }
     }
